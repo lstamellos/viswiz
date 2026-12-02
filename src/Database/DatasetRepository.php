@@ -8,6 +8,30 @@ use VisWiz\Support;
 use WP_Error;
 
 final class DatasetRepository {
+    /** Number of most recent revisions kept per dataset; older snapshots are pruned on write. */
+    public const REVISIONS_TO_KEEP = 20;
+
+    private bool $compact_responses = false;
+
+    /**
+     * Mutations return only dataset metadata and the new revision instead of the full payload.
+     * Used by bounded editor endpoints that refetch the affected page themselves.
+     */
+    public function compact(): self {
+        $this->compact_responses = true;
+        return $this;
+    }
+
+    public static function prune_revisions( int $dataset_id, int $latest_revision ): void {
+        global $wpdb;
+        $oldest_kept = $latest_revision - self::REVISIONS_TO_KEEP + 1;
+        if ( $oldest_kept <= 1 ) {
+            return;
+        }
+        $table = Support::table( 'dataset_revisions' );
+        $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE dataset_id=%d AND revision<%d", $dataset_id, $oldest_kept ) );
+    }
+
     public function get( int $dataset_id ): ?array {
         global $wpdb;
         $table = Support::table( 'datasets' );
@@ -740,11 +764,18 @@ final class DatasetRepository {
 
     public function response( int $dataset_id ): array {
         $dataset = $this->get( $dataset_id );
+        if ( $this->compact_responses ) {
+            return array(
+                'dataset'  => $dataset,
+                'revision' => (int) ( $dataset['revision'] ?? 0 ),
+            );
+        }
+        $payload = $this->get_payload( $dataset_id );
         return array(
             'dataset'    => $dataset,
             'revision'   => (int) ( $dataset['revision'] ?? 0 ),
-            'payload'    => $this->get_payload( $dataset_id ),
-            'validation' => $dataset && 'graph' === $dataset['schema_type'] ? GraphValidator::validate( $this->get_payload( $dataset_id ), Registry::node_types(), Registry::relation_types() ) : array(),
+            'payload'    => $payload,
+            'validation' => $dataset && 'graph' === $dataset['schema_type'] ? GraphValidator::validate( $payload, Registry::node_types(), Registry::relation_types() ) : array(),
         );
     }
 
@@ -784,7 +815,11 @@ final class DatasetRepository {
             ),
             array( '%d', '%d', '%s', '%d', '%s', '%s' )
         );
-        return false !== $ok;
+        if ( false === $ok ) {
+            return false;
+        }
+        self::prune_revisions( $dataset_id, $revision );
+        return true;
     }
 
     private function sanitize_rows_payload( mixed $rows ): array {

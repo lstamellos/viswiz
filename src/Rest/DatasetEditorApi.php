@@ -120,7 +120,7 @@ final class DatasetEditorApi {
     }
 
     public static function save_row( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         $dataset = $repo->get( absint( $request['id'] ) );
         if ( ! $dataset ) {
             return new WP_Error( 'viswiz_dataset_not_found', __( 'Dataset not found.', 'viswiz' ), array( 'status' => 404 ) );
@@ -136,27 +136,27 @@ final class DatasetEditorApi {
     }
 
     public static function delete_row( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         return self::compact_write_response( $repo->delete_row( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
     }
 
     public static function save_node( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         return self::compact_write_response( $repo->save_node( absint( $request['id'] ), (array) $request->get_param( 'node' ), self::revision( $request ) ) );
     }
 
     public static function delete_node( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         return self::compact_write_response( $repo->delete_node( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
     }
 
     public static function save_relation( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         return self::compact_write_response( $repo->save_edge( absint( $request['id'] ), (array) $request->get_param( 'relation' ), self::revision( $request ) ) );
     }
 
     public static function delete_relation( WP_REST_Request $request ) {
-        $repo = new DatasetRepository();
+        $repo = ( new DatasetRepository() )->compact();
         return self::compact_write_response( $repo->delete_edge( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
     }
 
