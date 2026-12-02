@@ -9,23 +9,75 @@ use WP_Error;
 final class SalesQuery {
     private const PAGE_SIZE = 200;
     private const DEFAULT_CACHE_TTL = 120;
+    /** Longest a cached live result is served before a background refresh, even without order changes. */
+    public const MAX_STALE_SECONDS = 900;
+    public const REFRESH_HOOK = 'viswiz_refresh_woo_query';
+    private const STORE_SECONDS = DAY_IN_SECONDS;
 
+    /**
+     * Cached reads use stale-while-revalidate: a stored result is always returned immediately and,
+     * when it is older than the refresh floor after an order change (or older than MAX_STALE_SECONDS),
+     * a single background refresh is scheduled. Only a cold cache computes inside the request.
+     */
     public function query( array $raw_config, bool $use_cache = true ) {
         if ( ! function_exists( 'wc_get_orders' ) ) {
             return new WP_Error( 'viswiz_no_woocommerce', __( 'WooCommerce is not active.', 'viswiz' ), array( 'status' => 503 ) );
         }
 
         $config = $this->sanitize_config( $raw_config );
-        $epoch  = (int) get_option( 'viswiz_woo_cache_epoch', 1 );
-        $key    = 'viswiz_woo_' . md5( wp_json_encode( array( $epoch, $config ) ) );
-        $ttl    = $this->cache_ttl();
         if ( $use_cache ) {
-            $cached = get_transient( $key );
-            if ( is_array( $cached ) ) {
-                $cached['meta']['cached'] = true;
-                return $cached;
+            $entry = get_transient( self::cache_key( $config ) );
+            if ( is_array( $entry ) && isset( $entry['result'], $entry['computed_at'] ) && is_array( $entry['result'] ) ) {
+                $result = $entry['result'];
+                $result['meta']['cached']      = true;
+                $result['meta']['computed_at'] = gmdate( DATE_ATOM, (int) $entry['computed_at'] );
+                if ( $this->is_stale( $entry ) ) {
+                    self::schedule_refresh( $config );
+                    $result['meta']['refreshing'] = true;
+                }
+                return $result;
             }
         }
+        return $this->compute( $config );
+    }
+
+    /** Background refresh entry point; always recomputes and stores the result. */
+    public static function refresh( $raw_config ): void {
+        if ( function_exists( 'wc_get_orders' ) ) {
+            ( new self() )->compute( ( new self() )->sanitize_config( (array) $raw_config ) );
+        }
+    }
+
+    public static function cache_key( array $config ): string {
+        return 'viswiz_woo_' . md5( (string) wp_json_encode( $config ) );
+    }
+
+    private function is_stale( array $entry ): bool {
+        $age = time() - (int) $entry['computed_at'];
+        if ( $age >= self::MAX_STALE_SECONDS ) {
+            return true;
+        }
+        $orders_changed = (int) get_option( 'viswiz_woo_cache_epoch', 1 ) !== (int) ( $entry['epoch'] ?? 0 );
+        return $orders_changed && $age >= $this->cache_ttl();
+    }
+
+    private static function schedule_refresh( array $config ): void {
+        // Positional: WP-Cron passes stored args to call_user_func_array(), where string keys become named arguments.
+        $args = array( $config );
+        if ( function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_has_scheduled_action' ) ) {
+            if ( ! as_has_scheduled_action( self::REFRESH_HOOK, $args, 'viswiz' ) ) {
+                as_enqueue_async_action( self::REFRESH_HOOK, $args, 'viswiz' );
+            }
+            return;
+        }
+        if ( ! wp_next_scheduled( self::REFRESH_HOOK, $args ) ) {
+            wp_schedule_single_event( time(), self::REFRESH_HOOK, $args );
+        }
+    }
+
+    private function compute( array $config ): array {
+        $epoch = (int) get_option( 'viswiz_woo_cache_epoch', 1 );
+        $ttl   = $this->cache_ttl();
 
         [ $start, $end ] = $this->resolve_window( $config );
         $order_ids       = $this->order_ids( $config, $start, $end );
@@ -126,7 +178,11 @@ final class SalesQuery {
                 'currency'        => function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : '',
             ),
         );
-        set_transient( $key, $result, $ttl );
+        set_transient(
+            self::cache_key( $config ),
+            array( 'result' => $result, 'computed_at' => time(), 'epoch' => $epoch ),
+            self::STORE_SECONDS
+        );
         return $result;
     }
 

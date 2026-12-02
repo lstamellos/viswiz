@@ -4,6 +4,7 @@ namespace VisWiz\WooCommerce;
 final class Compatibility {
     public static function register(): void {
         add_action( 'before_woocommerce_init', array( self::class, 'declare_hpos' ) );
+        add_action( SalesQuery::REFRESH_HOOK, array( SalesQuery::class, 'refresh' ) );
         add_action( 'woocommerce_order_status_changed', array( self::class, 'invalidate_cache' ) );
         add_action( 'woocommerce_order_refunded', array( self::class, 'invalidate_cache' ) );
         add_action( 'woocommerce_refund_created', array( self::class, 'invalidate_cache' ) );
@@ -18,6 +19,10 @@ final class Compatibility {
         }
     }
 
+    /**
+     * Marks cached live results as outdated. They keep being served while a background
+     * refresh runs, so order activity never forces a recomputation inside a visitor request.
+     */
     public static function invalidate_cache( ...$args ): void {
         update_option( 'viswiz_woo_cache_epoch', max( time(), (int) get_option( 'viswiz_woo_cache_epoch', 1 ) + 1 ), false );
     }

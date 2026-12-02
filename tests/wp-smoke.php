@@ -100,6 +100,41 @@ if ( class_exists( 'WooCommerce' ) && function_exists( 'wc_create_order' ) ) {
     $woo = ( new SalesQuery() )->query( array( 'metric' => 'revenue', 'group_by' => 'total', 'period_value' => 1, 'period_unit' => 'days' ), false );
     viswiz_smoke_assert( ! is_wp_error( $woo ) && ! empty( $woo['rows'] ), 'WooCommerce query failed.' );
     viswiz_smoke_assert( (float) $woo['rows'][0]['value'] >= 123.45, 'WooCommerce revenue total omitted the CI order.' );
+
+    // Live results are served stale-while-revalidate: visitors never wait for a recomputation.
+    $live_config = array( 'metric' => 'orders', 'group_by' => 'total', 'period_value' => 1, 'period_unit' => 'days' );
+    $live_key    = SalesQuery::cache_key( ( new SalesQuery() )->sanitize_config( $live_config ) );
+    delete_transient( $live_key );
+    $cold = ( new SalesQuery() )->query( $live_config );
+    viswiz_smoke_assert( ! is_wp_error( $cold ) && empty( $cold['meta']['cached'] ), 'Cold live query did not compute.' );
+    $orders_before = (float) $cold['rows'][0]['value'];
+    $warm = ( new SalesQuery() )->query( $live_config );
+    viswiz_smoke_assert( ! empty( $warm['meta']['cached'] ) && empty( $warm['meta']['refreshing'] ), 'Warm live query was not served from cache.' );
+
+    $second_order = wc_create_order();
+    $second_order->set_total( 10 );
+    $second_order->set_status( 'completed' );
+    $second_order->save();
+    \VisWiz\WooCommerce\Compatibility::invalidate_cache();
+    $fresh_after_change = ( new SalesQuery() )->query( $live_config );
+    viswiz_smoke_assert( ! empty( $fresh_after_change['meta']['cached'] ) && empty( $fresh_after_change['meta']['refreshing'] ), 'Order change forced a refresh before the refresh floor.' );
+
+    $entry = get_transient( $live_key );
+    $entry['computed_at'] = time() - 3600;
+    set_transient( $live_key, $entry, DAY_IN_SECONDS );
+    $stale = ( new SalesQuery() )->query( $live_config );
+    viswiz_smoke_assert( ! empty( $stale['meta']['cached'] ) && ! empty( $stale['meta']['refreshing'] ), 'Stale live result was not served while refreshing.' );
+    viswiz_smoke_assert( $orders_before === (float) $stale['rows'][0]['value'], 'Stale live result was recomputed inside the request.' );
+    $refresh_args = array( ( new SalesQuery() )->sanitize_config( $live_config ) );
+    $refresh_scheduled = function_exists( 'as_has_scheduled_action' )
+        ? as_has_scheduled_action( SalesQuery::REFRESH_HOOK, $refresh_args, 'viswiz' )
+        : (bool) wp_next_scheduled( SalesQuery::REFRESH_HOOK, $refresh_args );
+    viswiz_smoke_assert( $refresh_scheduled, 'Stale live result did not schedule a background refresh.' );
+
+    // Run the hook the way WP-Cron does, with the stored argument array.
+    do_action_ref_array( SalesQuery::REFRESH_HOOK, $refresh_args );
+    $refreshed = ( new SalesQuery() )->query( $live_config );
+    viswiz_smoke_assert( empty( $refreshed['meta']['refreshing'] ) && (float) $refreshed['rows'][0]['value'] === $orders_before + 1, 'Background refresh did not update the live result.' );
 }
 
 $repo->delete_with_usage_cleanup( $id );
