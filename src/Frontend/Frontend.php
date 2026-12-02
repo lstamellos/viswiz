@@ -97,6 +97,39 @@ final class Frontend {
         );
     }
 
+    /**
+     * Validator for a saved visualization's public payload, derived from metadata only so a
+     * conditional request can be answered without loading the dataset. Returns null when the
+     * payload is not cacheable (WooCommerce live data, which has its own time-based cache).
+     */
+    public static function payload_etag( int $post_id ): ?string {
+        if ( 'viswiz_visualization' !== get_post_type( $post_id ) || 'woo_live' === get_post_meta( $post_id, '_viswiz_source_type', true ) ) {
+            return null;
+        }
+        $dataset_id = absint( get_post_meta( $post_id, '_viswiz_dataset_id', true ) );
+        $dataset    = $dataset_id ? ( new DatasetRepository() )->get( $dataset_id ) : null;
+        if ( ! $dataset ) {
+            return null;
+        }
+        return '"' . md5(
+            (string) wp_json_encode(
+                array(
+                    VISWIZ_VERSION,
+                    determine_locale(),
+                    $post_id,
+                    get_post_field( 'post_modified_gmt', $post_id ),
+                    get_the_title( $post_id ),
+                    get_post_meta( $post_id, '_viswiz_renderer', true ),
+                    get_post_meta( $post_id, '_viswiz_settings', true ),
+                    $dataset_id,
+                    (int) $dataset['revision'],
+                    (string) $dataset['name'],
+                    (string) $dataset['schema_type'],
+                )
+            )
+        ) . '"';
+    }
+
     public static function preview_payload( array $config ) {
         return self::build_payload(
             array(
