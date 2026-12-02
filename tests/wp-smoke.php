@@ -28,6 +28,24 @@ $r = $repo->save_node( $id, $b, 2 ); viswiz_smoke_assert( ! is_wp_error( $r ) &&
 $r = $repo->save_edge( $id, array( 'uuid' => '33333333-3333-4333-8333-333333333333', 'from_node_uuid' => $a['uuid'], 'to_node_uuid' => $b['uuid'], 'relation_type' => 'member_of', 'label' => 'Member of' ), 3 );
 viswiz_smoke_assert( ! is_wp_error( $r ) && 4 === $r['revision'], 'Relation targeted save failed.' );
 
+// Revision history keeps the most recent snapshots only, and editor writes skip the full payload.
+$retention_id = (int) $repo->create( array( 'name' => 'CI revision retention', 'schema_type' => 'categorical' ) );
+$compact_repo = ( new DatasetRepository() )->compact();
+$latest = 1;
+for ( $i = 1; $i <= DatasetRepository::REVISIONS_TO_KEEP + 5; $i++ ) {
+    $r = $compact_repo->save_row( $retention_id, array( 'label' => 'Row ' . $i, 'value' => $i ), $latest );
+    viswiz_smoke_assert( ! is_wp_error( $r ) && $latest + 1 === $r['revision'], 'Retention fixture save failed.' );
+    viswiz_smoke_assert( ! array_key_exists( 'payload', $r ), 'Compact editor write returned the full payload.' );
+    $latest = $r['revision'];
+}
+$kept = array_map( 'intval', array_column( $repo->revisions( $retention_id, 100 ), 'revision' ) );
+viswiz_smoke_assert( DatasetRepository::REVISIONS_TO_KEEP === count( $kept ), 'Revision history was not pruned to the retention limit.' );
+viswiz_smoke_assert( $latest === max( $kept ) && $latest - DatasetRepository::REVISIONS_TO_KEEP + 1 === min( $kept ), 'Revision pruning removed recent revisions.' );
+$restored = $repo->restore_revision( $retention_id, min( $kept ), $latest );
+viswiz_smoke_assert( ! is_wp_error( $restored ) && count( $restored['payload']['rows'] ) === min( $kept ) - 1, 'Oldest kept revision could not be restored.' );
+viswiz_smoke_assert( is_wp_error( $repo->restore_revision( $retention_id, 1, $restored['revision'] ) ), 'Pruned revision is still restorable.' );
+$repo->delete_with_usage_cleanup( $retention_id );
+
 $bad_uuid = $repo->save_node( $id, array( 'uuid' => 'not-a-uuid', 'slug' => 'bad', 'title' => 'Bad', 'node_type' => 'person' ), 4 );
 viswiz_smoke_assert( is_wp_error( $bad_uuid ) && 'viswiz_invalid_uuid' === $bad_uuid->get_error_code(), 'Malformed node UUID was not rejected.' );
 $missing_endpoint = $repo->save_edge( $id, array( 'uuid' => '44444444-4444-4444-8444-444444444444', 'from_node_uuid' => $a['uuid'], 'to_node_uuid' => '55555555-5555-4555-8555-555555555555', 'relation_type' => 'member_of' ), 4 );

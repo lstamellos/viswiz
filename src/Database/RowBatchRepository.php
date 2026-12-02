@@ -198,7 +198,11 @@ final class RowBatchRepository {
             ),
             array( '%d', '%d', '%s', '%d', '%s', '%s' )
         );
-        return false !== $ok;
+        if ( false === $ok ) {
+            return false;
+        }
+        DatasetRepository::prune_revisions( $dataset_id, $revision );
+        return true;
     }
 
     private function conflict_error( array $dataset ): WP_Error {
