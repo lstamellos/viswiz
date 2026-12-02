@@ -101,7 +101,7 @@ test('visualization editor renders unsaved settings with the public runtime and 
   await expect(page).toHaveURL(new RegExp(`/wp-admin/post\\.php\\?post=${postId}&action=edit`));
   await expect(page.locator('input[name="viswiz_settings[show_legend]"]')).not.toBeChecked();
   const saved = await savedSpec(page, postId);
-  expect(saved.renderer).toBe('pie');
+  expect(saved.renderer, JSON.stringify(saved).slice(0, 500)).toBe('pie');
   expect(saved.settings.primary_color).toBe('#ff0000');
   expect(saved.settings.show_legend).toBe(false);
   await waitForPreview(page);
