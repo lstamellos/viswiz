@@ -100,13 +100,14 @@ if ( class_exists( 'WooCommerce' ) && function_exists( 'wc_create_order' ) ) {
     $stale = ( new SalesQuery() )->query( $live_config );
     viswiz_smoke_assert( ! empty( $stale['meta']['cached'] ) && ! empty( $stale['meta']['refreshing'] ), 'Stale live result was not served while refreshing.' );
     viswiz_smoke_assert( $orders_before === (float) $stale['rows'][0]['value'], 'Stale live result was recomputed inside the request.' );
-    $refresh_args = array( 'config' => ( new SalesQuery() )->sanitize_config( $live_config ) );
+    $refresh_args = array( ( new SalesQuery() )->sanitize_config( $live_config ) );
     $refresh_scheduled = function_exists( 'as_has_scheduled_action' )
         ? as_has_scheduled_action( SalesQuery::REFRESH_HOOK, $refresh_args, 'viswiz' )
         : (bool) wp_next_scheduled( SalesQuery::REFRESH_HOOK, $refresh_args );
     viswiz_smoke_assert( $refresh_scheduled, 'Stale live result did not schedule a background refresh.' );
 
-    do_action( SalesQuery::REFRESH_HOOK, $refresh_args['config'] );
+    // Run the hook the way WP-Cron does, with the stored argument array.
+    do_action_ref_array( SalesQuery::REFRESH_HOOK, $refresh_args );
     $refreshed = ( new SalesQuery() )->query( $live_config );
     viswiz_smoke_assert( empty( $refreshed['meta']['refreshing'] ) && (float) $refreshed['rows'][0]['value'] === $orders_before + 1, 'Background refresh did not update the live result.' );
 }

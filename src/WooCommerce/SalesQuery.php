@@ -62,7 +62,8 @@ final class SalesQuery {
     }
 
     private static function schedule_refresh( array $config ): void {
-        $args = array( 'config' => $config );
+        // Positional: WP-Cron passes stored args to call_user_func_array(), where string keys become named arguments.
+        $args = array( $config );
         if ( function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_has_scheduled_action' ) ) {
             if ( ! as_has_scheduled_action( self::REFRESH_HOOK, $args, 'viswiz' ) ) {
                 as_enqueue_async_action( self::REFRESH_HOOK, $args, 'viswiz' );
