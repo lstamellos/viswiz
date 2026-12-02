@@ -74,6 +74,12 @@ viswiz_smoke_assert( 200 === $after_edit->get_status() && $etag !== ( $after_edi
 viswiz_smoke_assert( 3 === count( $after_edit->get_data()['data']['nodes'] ), 'Public payload served stale dataset content.' );
 $r = $repo->delete_node( $id, $c['uuid'], (int) $repo->get( $id )['revision'] );
 viswiz_smoke_assert( ! is_wp_error( $r ), 'Could not restore the published dataset.' );
+$before_media = (string) ( rest_do_request( new WP_REST_Request( 'GET', $public_path ) )->get_headers()['ETag'] ?? '' );
+$attachment_id = wp_insert_attachment( array( 'post_title' => 'CI image', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ) );
+update_post_meta( $attachment_id, '_wp_attachment_image_alt', 'Changed alt text' );
+$after_media = (string) ( rest_do_request( new WP_REST_Request( 'GET', $public_path ) )->get_headers()['ETag'] ?? '' );
+viswiz_smoke_assert( '' !== $after_media && $before_media !== $after_media, 'Attachment change did not invalidate the graph payload ETag.' );
+wp_delete_attachment( $attachment_id, true );
 
 $duplicate = $repo->duplicate( $id );
 viswiz_smoke_assert( ! is_wp_error( $duplicate ) && 2 === count( $repo->get_nodes( (int) $duplicate ) ), 'Dataset duplication failed.' );
