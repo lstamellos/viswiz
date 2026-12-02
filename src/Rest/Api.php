@@ -10,6 +10,7 @@ use VisWiz\Frontend\Frontend;
 use VisWiz\WooCommerce\SalesQuery;
 use WP_Error;
 use WP_REST_Request;
+use WP_REST_Response;
 use WP_REST_Server;
 
 final class Api {
@@ -146,11 +147,29 @@ final class Api {
     }
 
     public static function visualization( WP_REST_Request $request ) {
-        $payload = Frontend::get_payload( absint( $request['id'] ) );
+        $id   = absint( $request['id'] );
+        $etag = Frontend::payload_etag( $id );
+        if ( null !== $etag ) {
+            $headers = array( 'ETag' => $etag, 'Cache-Control' => 'no-cache' );
+            if ( in_array( $etag, array_map( 'trim', explode( ',', (string) $request->get_header( 'if_none_match' ) ) ), true ) ) {
+                return new WP_REST_Response( null, 304, $headers );
+            }
+            $cached = wp_cache_get( $etag, 'viswiz_payloads' );
+            if ( is_array( $cached ) ) {
+                return new WP_REST_Response( $cached, 200, $headers );
+            }
+        }
+
+        $payload = Frontend::get_payload( $id );
         if ( is_wp_error( $payload ) ) {
             Diagnostics::record( 'public_load', $payload->get_error_code() );
+            return $payload;
         }
-        return is_wp_error( $payload ) ? $payload : rest_ensure_response( $payload );
+        if ( null === $etag ) {
+            return rest_ensure_response( $payload );
+        }
+        wp_cache_set( $etag, $payload, 'viswiz_payloads', HOUR_IN_SECONDS );
+        return new WP_REST_Response( $payload, 200, $headers );
     }
 
     public static function visualizations() {

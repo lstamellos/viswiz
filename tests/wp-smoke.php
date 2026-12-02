@@ -56,6 +56,31 @@ update_post_meta( $post_id, '_viswiz_settings', array() );
 $public = Frontend::get_payload( $post_id );
 viswiz_smoke_assert( ! is_wp_error( $public ) && 2 === count( $public['data']['nodes'] ), 'Published graph payload failed.' );
 
+// Public payloads carry a validator; unchanged visualizations answer conditional requests with 304.
+$public_path = '/viswiz/v2/visualizations/' . $post_id;
+$first = rest_do_request( new WP_REST_Request( 'GET', $public_path ) );
+$etag  = (string) ( $first->get_headers()['ETag'] ?? '' );
+viswiz_smoke_assert( 200 === $first->get_status() && '' !== $etag, 'Public payload has no ETag.' );
+$conditional = new WP_REST_Request( 'GET', $public_path );
+$conditional->set_header( 'If-None-Match', $etag );
+viswiz_smoke_assert( 304 === rest_do_request( $conditional )->get_status(), 'Unchanged public payload was not revalidated with 304.' );
+$cached_hit = rest_do_request( new WP_REST_Request( 'GET', $public_path ) );
+viswiz_smoke_assert( $etag === ( $cached_hit->get_headers()['ETag'] ?? '' ) && $first->get_data() === $cached_hit->get_data(), 'Repeated public payload changed without a data change.' );
+$c = array( 'uuid' => '66666666-6666-4666-8666-666666666666', 'slug' => 'person-c', 'title' => 'Person C', 'node_type' => 'person' );
+$r = $repo->save_node( $id, $c, (int) $repo->get( $id )['revision'] );
+viswiz_smoke_assert( ! is_wp_error( $r ), 'Could not change the published dataset.' );
+$after_edit = rest_do_request( $conditional );
+viswiz_smoke_assert( 200 === $after_edit->get_status() && $etag !== ( $after_edit->get_headers()['ETag'] ?? '' ), 'Dataset edit did not invalidate the public payload.' );
+viswiz_smoke_assert( 3 === count( $after_edit->get_data()['data']['nodes'] ), 'Public payload served stale dataset content.' );
+$r = $repo->delete_node( $id, $c['uuid'], (int) $repo->get( $id )['revision'] );
+viswiz_smoke_assert( ! is_wp_error( $r ), 'Could not restore the published dataset.' );
+$before_media = (string) ( rest_do_request( new WP_REST_Request( 'GET', $public_path ) )->get_headers()['ETag'] ?? '' );
+$attachment_id = wp_insert_attachment( array( 'post_title' => 'CI image', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ) );
+update_post_meta( $attachment_id, '_wp_attachment_image_alt', 'Changed alt text' );
+$after_media = (string) ( rest_do_request( new WP_REST_Request( 'GET', $public_path ) )->get_headers()['ETag'] ?? '' );
+viswiz_smoke_assert( '' !== $after_media && $before_media !== $after_media, 'Attachment change did not invalidate the graph payload ETag.' );
+wp_delete_attachment( $attachment_id, true );
+
 $duplicate = $repo->duplicate( $id );
 viswiz_smoke_assert( ! is_wp_error( $duplicate ) && 2 === count( $repo->get_nodes( (int) $duplicate ) ), 'Dataset duplication failed.' );
 

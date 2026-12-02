@@ -10,9 +10,27 @@ use WP_Error;
 final class Frontend {
     private static bool $assets_registered = false;
 
+    private const MEDIA_EPOCH_OPTION = 'viswiz_media_epoch';
+
     public static function register(): void {
         add_action( 'init', array( self::class, 'register_shortcodes' ), 20 );
         add_action( 'init', array( self::class, 'register_block' ), 20 );
+        // Graph payloads resolve attachment URLs, alt text and captions at build time, so any
+        // attachment change must invalidate their validators even though no dataset revision changes.
+        add_action( 'edit_attachment', array( self::class, 'bump_media_epoch' ) );
+        add_action( 'delete_attachment', array( self::class, 'bump_media_epoch' ) );
+        add_action( 'updated_post_meta', array( self::class, 'maybe_bump_media_epoch' ), 10, 3 );
+        add_action( 'added_post_meta', array( self::class, 'maybe_bump_media_epoch' ), 10, 3 );
+    }
+
+    public static function bump_media_epoch(): void {
+        update_option( self::MEDIA_EPOCH_OPTION, (int) get_option( self::MEDIA_EPOCH_OPTION, 0 ) + 1, false );
+    }
+
+    public static function maybe_bump_media_epoch( $meta_id, $object_id, $meta_key ): void {
+        if ( in_array( $meta_key, array( '_wp_attachment_image_alt', '_wp_attachment_metadata', '_wp_attached_file' ), true ) ) {
+            self::bump_media_epoch();
+        }
     }
 
     public static function register_shortcodes(): void {
@@ -95,6 +113,40 @@ final class Frontend {
                 'woo_config'  => Support::json_decode_array( get_post_meta( $post_id, '_viswiz_woo_config', true ) ),
             )
         );
+    }
+
+    /**
+     * Validator for a saved visualization's public payload, derived from metadata only so a
+     * conditional request can be answered without loading the dataset. Returns null when the
+     * payload is not cacheable (WooCommerce live data, which has its own time-based cache).
+     */
+    public static function payload_etag( int $post_id ): ?string {
+        if ( 'viswiz_visualization' !== get_post_type( $post_id ) || 'woo_live' === get_post_meta( $post_id, '_viswiz_source_type', true ) ) {
+            return null;
+        }
+        $dataset_id = absint( get_post_meta( $post_id, '_viswiz_dataset_id', true ) );
+        $dataset    = $dataset_id ? ( new DatasetRepository() )->get( $dataset_id ) : null;
+        if ( ! $dataset ) {
+            return null;
+        }
+        return '"' . md5(
+            (string) wp_json_encode(
+                array(
+                    VISWIZ_VERSION,
+                    determine_locale(),
+                    $post_id,
+                    get_post_field( 'post_modified_gmt', $post_id ),
+                    get_the_title( $post_id ),
+                    get_post_meta( $post_id, '_viswiz_renderer', true ),
+                    get_post_meta( $post_id, '_viswiz_settings', true ),
+                    $dataset_id,
+                    (int) $dataset['revision'],
+                    (string) $dataset['name'],
+                    (string) $dataset['schema_type'],
+                    'graph' === (string) $dataset['schema_type'] ? (int) get_option( self::MEDIA_EPOCH_OPTION, 0 ) : 0,
+                )
+            )
+        ) . '"';
     }
 
     public static function preview_payload( array $config ) {
