@@ -132,14 +132,14 @@ final class Api {
             array(
                 'methods'             => WP_REST_Server::CREATABLE,
                 'callback'            => array( self::class, 'commerce_snapshot' ),
-                'permission_callback' => static fn(): bool => Permissions::can_edit_dataset( absint( $request['id'] ) ) && current_user_can( 'manage_woocommerce' ),
+                'permission_callback' => static fn( WP_REST_Request $request ): bool => Permissions::can_edit_dataset( absint( $request['id'] ) ) && current_user_can( 'manage_woocommerce' ),
             )
         );
     }
 
     public static function can_read_visualization( WP_REST_Request $request ): bool {
         $id = absint( $request['id'] );
-        return 'publish' === get_post_status( $id ) || current_user_can( 'edit_post', $id );
+        return 'publish' === get_post_status( $id ) || Permissions::can_read_unpublished_visualization( $id );
     }
 
     public static function can_edit_datasets( WP_REST_Request $request ): bool {

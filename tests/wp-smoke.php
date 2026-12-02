@@ -271,6 +271,90 @@ viswiz_smoke_assert( ! current_user_can( 'edit_post', $access_post_id ), 'Old ow
 wp_set_current_user( $access_peer_id );
 viswiz_smoke_assert( \VisWiz\Access\Permissions::can_manage_dataset( $access_dataset_id ), 'New dataset owner cannot manage ACL.' );
 viswiz_smoke_assert( \VisWiz\Access\Permissions::can_manage_visualization( $access_post_id ), 'New visualization owner cannot manage ACL.' );
+/* Dataset binding, WooCommerce live access and WooCommerce snapshot authorization. */
+$viswiz_save_visualization = static function ( int $post_id, array $fields ): void {
+    $_POST = array_merge(
+        array(
+            'viswiz_nonce'       => wp_create_nonce( 'viswiz_save_visualization' ),
+            'viswiz_renderer'    => 'pie',
+            'viswiz_source_type' => 'dataset',
+            'viswiz_dataset_id'  => 0,
+            'viswiz_settings'    => array(),
+        ),
+        $fields
+    );
+    do_action( 'save_post_viswiz_visualization', $post_id, get_post( $post_id ), true );
+    $_POST = array();
+};
+$viswiz_rest = static function ( string $method, string $path, array $params = array() ): WP_REST_Response {
+    $request = new WP_REST_Request( $method, $path );
+    foreach ( $params as $key => $value ) {
+        $request->set_param( $key, $value );
+    }
+    return rest_do_request( $request );
+};
+
+wp_set_current_user( $access_admin_id );
+$foreign_dataset_id = (int) $repo->create( array( 'name' => 'Foreign ACL fixture', 'schema_type' => 'categorical' ) );
+$contributor_id = wp_create_user( 'viswiz-acl-contributor', wp_generate_password(), 'viswiz-acl-contributor@example.invalid' );
+get_userdata( $contributor_id )->set_role( 'contributor' );
+
+wp_set_current_user( $contributor_id );
+viswiz_smoke_assert( ! \VisWiz\Access\Permissions::can_use_woo_live(), 'Contributor has WooCommerce live access.' );
+$own_dataset_id = (int) $repo->create( array( 'name' => 'Contributor fixture', 'schema_type' => 'categorical' ) );
+viswiz_smoke_assert( $own_dataset_id > 0, 'Contributor could not create a dataset.' );
+$own_post_id = wp_insert_post( array( 'post_type' => 'viswiz_visualization', 'post_title' => 'Contributor visualization', 'post_author' => $contributor_id, 'post_status' => 'draft' ) );
+
+$viswiz_save_visualization( $own_post_id, array( 'viswiz_dataset_id' => $own_dataset_id ) );
+viswiz_smoke_assert( $own_dataset_id === absint( get_post_meta( $own_post_id, '_viswiz_dataset_id', true ) ), 'Contributor could not connect own dataset.' );
+viswiz_smoke_assert( 200 === $viswiz_rest( 'GET', '/viswiz/v2/visualizations/' . $own_post_id )->get_status(), 'Contributor cannot read own draft visualization.' );
+
+$viswiz_save_visualization( $own_post_id, array( 'viswiz_dataset_id' => $foreign_dataset_id ) );
+viswiz_smoke_assert( $own_dataset_id === absint( get_post_meta( $own_post_id, '_viswiz_dataset_id', true ) ), 'Contributor connected a dataset without access.' );
+$draft_payload = $viswiz_rest( 'GET', '/viswiz/v2/visualizations/' . $own_post_id )->get_data();
+viswiz_smoke_assert( $own_dataset_id === (int) ( $draft_payload['meta']['dataset_id'] ?? 0 ), 'Draft payload exposed a dataset without access.' );
+
+$viswiz_save_visualization( $own_post_id, array( 'viswiz_source_type' => 'woo_live', 'viswiz_woo' => array( 'metric' => 'revenue', 'group_by' => 'month' ) ) );
+viswiz_smoke_assert( 'dataset' === get_post_meta( $own_post_id, '_viswiz_source_type', true ), 'Contributor switched a visualization to WooCommerce live data.' );
+viswiz_smoke_assert( $own_dataset_id === absint( get_post_meta( $own_post_id, '_viswiz_dataset_id', true ) ), 'Rejected WooCommerce switch disconnected the dataset.' );
+
+$preview_path = '/viswiz/v2/visualizations/preview';
+viswiz_smoke_assert( 200 === $viswiz_rest( 'POST', $preview_path, array( 'config' => array( 'renderer' => 'pie', 'source_type' => 'dataset', 'dataset_id' => $own_dataset_id ) ) )->get_status(), 'Contributor cannot preview own dataset.' );
+viswiz_smoke_assert( 403 === $viswiz_rest( 'POST', $preview_path, array( 'config' => array( 'renderer' => 'pie', 'source_type' => 'dataset', 'dataset_id' => $foreign_dataset_id ) ) )->get_status(), 'Preview exposed a dataset without access.' );
+viswiz_smoke_assert( 403 === $viswiz_rest( 'POST', $preview_path, array( 'config' => array( 'renderer' => 'pie', 'source_type' => 'unknown', 'dataset_id' => $foreign_dataset_id ) ) )->get_status(), 'Unknown preview source bypassed dataset access.' );
+viswiz_smoke_assert( 403 === $viswiz_rest( 'POST', $preview_path, array( 'config' => array( 'renderer' => 'pie', 'source_type' => 'woo_live' ) ) )->get_status(), 'Contributor previewed WooCommerce live data.' );
+viswiz_smoke_assert( 403 === $viswiz_rest( 'POST', '/viswiz/v2/datasets/' . $own_dataset_id . '/commerce-snapshot', array( 'config' => array( 'metric' => 'revenue' ) ) )->get_status(), 'Contributor replaced a dataset with a WooCommerce snapshot.' );
+
+if ( class_exists( 'WooCommerce' ) && function_exists( 'wc_get_orders' ) ) {
+    wp_set_current_user( $access_admin_id );
+    viswiz_smoke_assert( \VisWiz\Access\Permissions::can_use_woo_live(), 'Administrator lacks WooCommerce live access.' );
+    viswiz_smoke_assert( 200 === $viswiz_rest( 'POST', $preview_path, array( 'config' => array( 'renderer' => 'pie', 'source_type' => 'woo_live' ) ) )->get_status(), 'Administrator cannot preview WooCommerce live data.' );
+
+    $snapshot = $viswiz_rest( 'POST', '/viswiz/v2/datasets/' . $foreign_dataset_id . '/commerce-snapshot', array( 'config' => array( 'metric' => 'revenue', 'group_by' => 'total', 'period_value' => 1, 'period_unit' => 'days' ) ) );
+    viswiz_smoke_assert( 200 === $snapshot->get_status(), 'WooCommerce snapshot failed with status ' . $snapshot->get_status() . ': ' . wp_json_encode( $snapshot->get_data() ) );
+
+    $woo_post_id = wp_insert_post( array( 'post_type' => 'viswiz_visualization', 'post_title' => 'Shared WooCommerce visualization', 'post_author' => $access_admin_id, 'post_status' => 'draft' ) );
+    $viswiz_save_visualization( $woo_post_id, array( 'viswiz_source_type' => 'woo_live', 'viswiz_woo' => array( 'metric' => 'orders', 'group_by' => 'total' ) ) );
+    viswiz_smoke_assert( 'woo_live' === get_post_meta( $woo_post_id, '_viswiz_source_type', true ), 'Administrator could not save a WooCommerce live visualization.' );
+    viswiz_smoke_assert( \VisWiz\Access\Permissions::save_visualization( $woo_post_id, array( $contributor_id ) ), 'Administrator could not share the WooCommerce visualization.' );
+    $saved_woo_config = get_post_meta( $woo_post_id, '_viswiz_woo_config', true );
+
+    wp_set_current_user( $contributor_id );
+    viswiz_smoke_assert( current_user_can( 'edit_post', $woo_post_id ), 'Shared WooCommerce visualization is not editable by collaborator.' );
+    viswiz_smoke_assert( 403 === $viswiz_rest( 'GET', '/viswiz/v2/visualizations/' . $woo_post_id )->get_status(), 'Unpublished WooCommerce live payload exposed to contributor.' );
+    $viswiz_save_visualization( $woo_post_id, array( 'viswiz_source_type' => 'woo_live', 'viswiz_woo' => array( 'metric' => 'revenue', 'group_by' => 'product' ) ) );
+    viswiz_smoke_assert( 'woo_live' === get_post_meta( $woo_post_id, '_viswiz_source_type', true ), 'Collaborator save dropped an existing WooCommerce live source.' );
+    viswiz_smoke_assert( $saved_woo_config === get_post_meta( $woo_post_id, '_viswiz_woo_config', true ), 'Contributor changed a WooCommerce live query.' );
+
+    wp_set_current_user( $access_admin_id );
+    wp_delete_post( $woo_post_id, true );
+}
+
+wp_set_current_user( $access_admin_id );
+wp_delete_post( $own_post_id, true );
+$repo->delete_with_usage_cleanup( $own_dataset_id );
+$repo->delete_with_usage_cleanup( $foreign_dataset_id );
+
 wp_set_current_user( $access_admin_id );
 wp_delete_post( $access_post_id, true );
 $repo->delete_with_usage_cleanup( $access_dataset_id );

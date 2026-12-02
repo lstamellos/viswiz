@@ -114,7 +114,7 @@
     root.dataset.viswizRendererSettingsGrouped = '1';
   }
 
-  function refresh(root, requestedSource) {
+  function refresh(root, requestedSource, savedSource) {
     const renderer = $('[data-viswiz-renderer]', root);
     const source = $('[data-viswiz-source]', root);
     if (!renderer || !source) return;
@@ -122,7 +122,9 @@
     const meta = cfg.renderers?.[renderer.value] || {};
     const active = new Set(Array.isArray(meta.settings) ? meta.settings : []);
     const supportsWoo = meta.woo_live === true;
-    const canSelectWoo = supportsWoo && runtime.wooAvailable === true;
+    // Creating a WooCommerce live source requires WooCommerce report access; an existing one may be kept.
+    const wooPermitted = runtime.wooLiveAllowed === true || savedSource === 'woo_live';
+    const canSelectWoo = supportsWoo && runtime.wooAvailable === true && wooPermitted;
 
     if (requestedSource === 'woo_live' && canSelectWoo) source.value = 'woo_live';
     if (!supportsWoo && source.value === 'woo_live') source.value = 'dataset';
@@ -162,13 +164,14 @@
     const source = $('[data-viswiz-source]', root);
     if (!renderer || !source) return;
 
+    const savedSource = source.value;
     let requestedSource = source.value;
-    renderer.addEventListener('change', () => refresh(root, requestedSource));
+    renderer.addEventListener('change', () => refresh(root, requestedSource, savedSource));
     source.addEventListener('change', () => {
       requestedSource = source.value;
-      refresh(root, requestedSource);
+      refresh(root, requestedSource, savedSource);
     });
-    refresh(root, requestedSource);
+    refresh(root, requestedSource, savedSource);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });

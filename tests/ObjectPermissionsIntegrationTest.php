@@ -56,4 +56,31 @@ final class ObjectPermissionsIntegrationTest extends TestCase {
         self::assertStringContainsString( 'aria-activedescendant', $js );
         self::assertStringContainsString( "hidden.name = mode", $js );
     }
+
+    public function test_inline_rest_permission_callbacks_receive_the_request_they_read(): void {
+        foreach ( glob( dirname( __DIR__ ) . '/src/{Rest,Access}/*.php', GLOB_BRACE ) as $path ) {
+            foreach ( file( $path ) as $number => $line ) {
+                if ( ! str_contains( $line, "'permission_callback'" ) || ! str_contains( $line, '$request' ) || ! str_contains( $line, 'fn(' ) ) {
+                    continue;
+                }
+                self::assertMatchesRegularExpression( '/fn\(\s*\\\\?(WP_REST_Request\s+)?\$request\s*\)/', $line, basename( $path ) . ':' . ( $number + 1 ) . ' reads $request without declaring it.' );
+            }
+        }
+    }
+
+    public function test_dataset_binding_and_woocommerce_live_data_are_authorized(): void {
+        $permissions = $this->source( 'src/Access/Permissions.php' );
+        $admin = $this->source( 'src/Admin/Admin.php' );
+        $preview_api = $this->source( 'src/Rest/VisualizationPreviewApi.php' );
+        $preview = $this->source( 'src/Admin/VisualizationPreview.php' );
+        $api = $this->source( 'src/Rest/Api.php' );
+
+        self::assertStringContainsString( "user_can( \$user_id, 'view_woocommerce_reports' )", $permissions );
+        self::assertStringContainsString( '! Permissions::can_edit_dataset( $dataset_id )', $admin );
+        self::assertStringContainsString( 'if ( $woo_config_owned ) {', $admin );
+        self::assertStringContainsString( 'Permissions::can_use_woo_live()', $preview_api );
+        self::assertStringNotContainsString( "!== 'dataset'", $preview_api );
+        self::assertStringNotContainsString( "\$_POST['viswiz_source_type']", $preview );
+        self::assertStringContainsString( 'Permissions::can_read_unpublished_visualization( $id )', $api );
+    }
 }

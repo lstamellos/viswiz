@@ -111,6 +111,27 @@ final class Permissions {
             && ( self::manager( $user_id ) || (int) $post->post_author === $user_id );
     }
 
+    /**
+     * WooCommerce live data exposes store-wide sales figures, so it follows the
+     * WooCommerce reports capability rather than the general VisWiz authoring caps.
+     */
+    public static function can_use_woo_live( int $user_id = 0 ): bool {
+        $user_id = $user_id ?: get_current_user_id();
+        return $user_id > 0 && user_can( $user_id, 'view_woocommerce_reports' );
+    }
+
+    /**
+     * Unpublished payloads are only readable by users who may edit the visualization.
+     * Unpublished WooCommerce live payloads additionally require WooCommerce report access.
+     */
+    public static function can_read_unpublished_visualization( int $post_id, int $user_id = 0 ): bool {
+        $user_id = $user_id ?: get_current_user_id();
+        if ( ! user_can( $user_id, 'edit_post', $post_id ) ) {
+            return false;
+        }
+        return 'woo_live' !== get_post_meta( $post_id, '_viswiz_source_type', true ) || self::can_use_woo_live( $user_id );
+    }
+
     public static function can_create_visualization( int $user_id = 0 ): bool {
         $user_id = $user_id ?: get_current_user_id();
         return $user_id > 0 && user_can( $user_id, 'edit_posts' ) && user_can( $user_id, 'edit_viswiz_visualizations' );

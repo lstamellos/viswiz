@@ -1,6 +1,7 @@
 <?php
 namespace VisWiz\Admin;
 
+use VisWiz\Access\Permissions;
 use VisWiz\Domain\Registry;
 use VisWiz\Frontend\Frontend;
 
@@ -56,6 +57,7 @@ final class VisualizationPreview {
             'VisWizRendererSettings',
             array(
                 'wooAvailable' => class_exists( '\WooCommerce' ),
+                'wooLiveAllowed' => Permissions::can_use_woo_live(),
             )
         );
         wp_enqueue_script(
@@ -103,7 +105,8 @@ final class VisualizationPreview {
             $renderer = 'pie';
         }
 
-        $requested_source = sanitize_key( (string) wp_unslash( $_POST['viswiz_source_type'] ?? get_post_meta( $post_id, '_viswiz_source_type', true ) ) );
+        // Admin::save_visualization() (priority 10) has already authorized the source; only narrow it here.
+        $requested_source = sanitize_key( (string) get_post_meta( $post_id, '_viswiz_source_type', true ) );
         $source = 'woo_live' === $requested_source && Registry::renderer_supports_woo_live( $renderer ) ? 'woo_live' : 'dataset';
         update_post_meta( $post_id, '_viswiz_source_type', $source );
         if ( 'woo_live' === $source ) {

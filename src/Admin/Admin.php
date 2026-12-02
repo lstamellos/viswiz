@@ -118,6 +118,14 @@ final class Admin {
         $repo       = new DatasetRepository();
         $access_scope = Permissions::manager( get_current_user_id() ) ? 0 : get_current_user_id();
         $datasets   = $repo->list_with_counts( array( 'limit' => 200, 'accessible_user_id' => $access_scope ) );
+        // Keep the saved connection selectable for collaborators who were given this visualization
+        // but not its dataset; otherwise saving would silently disconnect it.
+        if ( $dataset_id && ! in_array( $dataset_id, array_map( 'absint', array_column( $datasets, 'id' ) ), true ) ) {
+            $current_dataset = $repo->get( $dataset_id );
+            if ( $current_dataset ) {
+                $datasets[] = $current_dataset;
+            }
+        }
         $error      = (string) get_post_meta( $post->ID, '_viswiz_last_validation_error', true );
         delete_post_meta( $post->ID, '_viswiz_last_validation_error' );
         if ( $error ) {
@@ -221,7 +229,25 @@ final class Admin {
             $source = 'dataset';
         }
 
-        $dataset_id = absint( $_POST['viswiz_dataset_id'] ?? 0 );
+        $previous_source  = sanitize_key( (string) get_post_meta( $post_id, '_viswiz_source_type', true ) );
+        $previous_dataset = absint( get_post_meta( $post_id, '_viswiz_dataset_id', true ) );
+        $woo_config_owned = Permissions::can_use_woo_live();
+        $dataset_id       = absint( $_POST['viswiz_dataset_id'] ?? 0 );
+
+        // WooCommerce live data exposes store-wide sales. Users without WooCommerce report access
+        // may keep an existing live source configured by someone else, but cannot create or change one.
+        if ( 'woo_live' === $source && ! $woo_config_owned && 'woo_live' !== $previous_source ) {
+            update_post_meta( $post_id, '_viswiz_last_validation_error', __( 'WooCommerce live data requires access to WooCommerce reports.', 'viswiz' ) );
+            $source     = 'dataset';
+            $dataset_id = $previous_dataset;
+        }
+
+        // Connecting a dataset grants read access to its data through this visualization,
+        // so a newly selected dataset must be one the current user may edit.
+        if ( 'dataset' === $source && $dataset_id && $dataset_id !== $previous_dataset && ! Permissions::can_edit_dataset( $dataset_id ) ) {
+            update_post_meta( $post_id, '_viswiz_last_validation_error', __( 'You do not have access to the selected dataset.', 'viswiz' ) );
+            $dataset_id = $previous_dataset;
+        }
         if ( 'dataset' === $source ) {
             $repo    = new DatasetRepository();
             $dataset = $repo->get( $dataset_id );
@@ -244,7 +270,9 @@ final class Admin {
         update_post_meta( $post_id, '_viswiz_source_type', $source );
         update_post_meta( $post_id, '_viswiz_dataset_id', $dataset_id );
         update_post_meta( $post_id, '_viswiz_settings', Frontend::sanitize_settings( wp_unslash( $_POST['viswiz_settings'] ?? array() ) ) );
-        update_post_meta( $post_id, '_viswiz_woo_config', self::woo_config_from_post() );
+        if ( $woo_config_owned ) {
+            update_post_meta( $post_id, '_viswiz_woo_config', self::woo_config_from_post() );
+        }
     }
 
     public static function datasets_page(): void {
