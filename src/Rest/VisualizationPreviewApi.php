@@ -4,6 +4,7 @@ namespace VisWiz\Rest;
 use VisWiz\Access\Permissions;
 
 use VisWiz\Frontend\Frontend;
+use WP_Error;
 use WP_REST_Request;
 use WP_REST_Server;
 
@@ -19,16 +20,27 @@ final class VisualizationPreviewApi {
             array(
                 'methods'             => WP_REST_Server::CREATABLE,
                 'callback'            => array( self::class, 'preview' ),
-                'permission_callback' => static function ( WP_REST_Request $request ): bool {
-                    if ( ! Permissions::can_create_visualization() ) {
-                        return false;
-                    }
-                    $config = (array) $request->get_param( 'config' );
-                    return sanitize_key( (string) ( $config['source_type'] ?? 'dataset' ) ) !== 'dataset'
-                        || Permissions::can_edit_dataset( absint( $config['dataset_id'] ?? 0 ) );
-                },
+                'permission_callback' => array( self::class, 'can_preview' ),
             )
         );
+    }
+
+    /**
+     * Mirrors Frontend::build_payload(): any source other than woo_live is treated as a dataset.
+     *
+     * @return bool|WP_Error
+     */
+    public static function can_preview( WP_REST_Request $request ) {
+        if ( ! Permissions::can_create_visualization() ) {
+            return false;
+        }
+        $config = (array) $request->get_param( 'config' );
+        if ( 'woo_live' === sanitize_key( (string) ( $config['source_type'] ?? 'dataset' ) ) ) {
+            return Permissions::can_use_woo_live()
+                ? true
+                : new WP_Error( 'viswiz_woo_live_forbidden', __( 'WooCommerce live data requires access to WooCommerce reports.', 'viswiz' ), array( 'status' => rest_authorization_required_code() ) );
+        }
+        return Permissions::can_edit_dataset( absint( $config['dataset_id'] ?? 0 ) );
     }
 
     public static function preview( WP_REST_Request $request ) {
