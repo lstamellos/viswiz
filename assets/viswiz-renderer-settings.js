@@ -22,7 +22,7 @@
       'show_type_badges',
       'show_relation_labels',
     ],
-    interaction: ['full_screen', 'show_data_table', 'show_graph_toolbar', 'show_graph_search', 'show_graph_filters', 'show_graph_zoom'],
+    interaction: ['full_screen', 'show_data_table', 'show_download', 'show_graph_toolbar', 'show_graph_search', 'show_graph_filters', 'show_graph_zoom'],
     advanced: ['refresh_ms'],
   };
 

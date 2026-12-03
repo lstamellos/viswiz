@@ -15,3 +15,8 @@
 .viswiz-fallback figcaption{font-weight:700;margin:0 0 .5em}
 .viswiz-fallback table{width:100%;border-collapse:collapse;font-size:.9em}
 .viswiz-fallback th,.viswiz-fallback td{padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:left}
+
+/* Opt-in download controls. */
+.viswiz-visualization .viswiz-downloads{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.viswiz-visualization .viswiz-download{padding:3px 10px;border:1px solid #64748b;border-radius:4px;background:#fff;color:#111827;font:inherit;font-size:.85em;cursor:pointer}
+.viswiz-visualization .viswiz-download:focus-visible{outline:3px solid #111827;outline-offset:2px}

@@ -373,6 +373,7 @@ final class Frontend {
             'full_screen'           => isset( $raw['full_screen'] ) ? Support::bool( $raw['full_screen'] ) : (bool) $defaults['full_screen'],
             'show_legend'           => isset( $raw['show_legend'] ) ? Support::bool( $raw['show_legend'] ) : (bool) $defaults['show_legend'],
             'show_data_table'       => isset( $raw['show_data_table'] ) ? Support::bool( $raw['show_data_table'] ) : (bool) $defaults['show_data_table'],
+            'show_download'         => isset( $raw['show_download'] ) ? Support::bool( $raw['show_download'] ) : (bool) $defaults['show_download'],
             'show_graph_toolbar'    => isset( $raw['show_graph_toolbar'] ) ? Support::bool( $raw['show_graph_toolbar'] ) : (bool) $defaults['show_graph_toolbar'],
             'show_graph_search'     => isset( $raw['show_graph_search'] ) ? Support::bool( $raw['show_graph_search'] ) : (bool) $defaults['show_graph_search'],
             'show_graph_filters'    => isset( $raw['show_graph_filters'] ) ? Support::bool( $raw['show_graph_filters'] ) : (bool) $defaults['show_graph_filters'],
