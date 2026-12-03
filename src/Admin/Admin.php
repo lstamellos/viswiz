@@ -47,7 +47,7 @@ final class Admin {
     public static function assets( string $hook ): void {
         $screen = get_current_screen();
         $is_viswiz_post = $screen && 'viswiz_visualization' === $screen->post_type;
-        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin page routing for asset loading.
         $is_viswiz_page = str_starts_with( $page, 'viswiz' );
         if ( ! $is_viswiz_post && ! $is_viswiz_page ) {
             return;

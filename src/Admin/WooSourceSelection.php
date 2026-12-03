@@ -17,7 +17,7 @@ final class WooSourceSelection {
             return;
         }
 
-        $woo_available = class_exists( '\\WooCommerce' ) && function_exists( 'WC' ) && WC();
+        $woo_available = class_exists( '\\WooCommerce' ) && function_exists( 'WC' );
         $searchable = $woo_available && current_user_can( 'edit_products' );
         $snapshot_allowed = $woo_available && current_user_can( 'manage_woocommerce' );
         $dependencies = array( 'viswiz-admin-v2', 'wp-i18n');
@@ -50,7 +50,7 @@ final class WooSourceSelection {
     }
 
     private static function enqueue_select2_style(): void {
-        if ( ! function_exists( 'WC' ) || ! WC() ) {
+        if ( ! function_exists( 'WC' ) ) {
             return;
         }
         $handle = 'viswiz-woocommerce-select2';

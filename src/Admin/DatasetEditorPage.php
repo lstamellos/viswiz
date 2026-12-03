@@ -18,9 +18,6 @@ final class DatasetEditorPage {
 
     public static function replace_dataset_menu(): void {
         $hook = get_plugin_page_hookname( 'viswiz-datasets', 'viswiz' );
-        if ( ! $hook ) {
-            return;
-        }
 
         // add_submenu_page() has already registered Admin::datasets_page() on this hook.
         // Replace that callback in-place rather than registering the same submenu slug twice.
