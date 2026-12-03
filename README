@@ -133,14 +133,14 @@ Normal editing uses targeted writes. Full replacement is reserved for explicit i
 
 The 1.x-to-2.x migration writes into separate v2 tables and deliberately leaves legacy tables untouched as a rollback/reference source until migration has been verified on the real installation.
 
-Deleting the plugin keeps all VisWiz data by default. An administrator can enable **Delete all VisWiz data when the plugin is deleted** on the VisWiz Diagnostics page; deleting the plugin from the Plugins screen then removes the v2 tables, visualizations, VisWiz options, user meta, transients and capabilities. Legacy 1.x tables are never touched.
+Deleting the plugin keeps all VisWiz data by default. An administrator can enable **Delete all VisWiz data when the plugin is deleted** on the VisWiz Diagnostics page; deleting the plugin from the Plugins screen then removes the v2 tables, visualizations, VisWiz options, transients and capabilities, plus VisWiz user meta once every site of a multisite network has opted in. Legacy 1.x tables are never touched.
 
 Updates
 -------
 
 Releases are published through GitHub with an installable `viswiz-{version}.zip` asset. The updater supplies release metadata and packages to WordPress; WordPress core remains authoritative for the per-plugin automatic-update preference shown on the Installed Plugins screen.
 
-Each release also publishes `viswiz-{version}.zip.sha256`. When it is present, the updater downloads the ZIP itself and installs it only if the SHA-256 checksum matches. A failed release lookup (network error, GitHub rate limit, missing asset) is cached for an hour instead of being retried on every update check. The release ZIP contents are controlled by `.distignore`, and a `languages/viswiz.pot` translation template is generated into each release.
+Each release also publishes `viswiz-{version}.zip.sha256`. The updater downloads the ZIP itself and installs it only if the SHA-256 checksum matches; for releases after 2.0.45 a missing or unreadable checksum also blocks the update. A failed release lookup (network error, GitHub rate limit, missing asset) is cached for an hour instead of being retried on every update check. The release ZIP contents are controlled by `.distignore`, and a `languages/viswiz.pot` translation template is generated into each release.
 
 Development and validation
 --------------------------
