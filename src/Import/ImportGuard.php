@@ -51,7 +51,7 @@ final class ImportGuard {
                 $issues[] = self::issue(
                     $index + 2,
                     $target,
-                    sprintf( __( 'Key “%s” already exists. Use upsert to update it.', 'viswiz' ), sanitize_text_field( $raw ) )
+                    sprintf( /* translators: %s: import key */ __( 'Key “%s” already exists. Use upsert to update it.', 'viswiz' ), sanitize_text_field( $raw ) )
                 );
             }
         }

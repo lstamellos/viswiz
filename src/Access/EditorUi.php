@@ -115,7 +115,7 @@ final class EditorUi {
                         <input type="hidden" name="viswiz_access[<?php echo esc_attr( $mode ); ?>]<?php echo 'editors' === $mode ? '[]' : ''; ?>"
                                value="<?php echo esc_attr( (string) $user->ID ); ?>">
                         <button type="button" class="button-link" data-viswiz-remove-user
-                                aria-label="<?php echo esc_attr( sprintf( __( 'Remove %s', 'viswiz' ), $user->display_name ) ); ?>">&times;</button>
+                                aria-label="<?php echo esc_attr( sprintf( /* translators: %s: user display name */ __( 'Remove %s', 'viswiz' ), $user->display_name ) ); ?>">&times;</button>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -133,8 +133,8 @@ final class EditorUi {
     }
 
     private static function data(): array {
-        $raw = isset( $_POST['viswiz_access'] ) && is_array( $_POST['viswiz_access'] )
-            ? wp_unslash( $_POST['viswiz_access'] ) : array();
+        $raw = isset( $_POST['viswiz_access'] ) && is_array( $_POST['viswiz_access'] ) // phpcs:ignore WordPress.Security.NonceVerification.Missing -- callers verify the nonce before data(); values are cast with absint() below.
+            ? wp_unslash( $_POST['viswiz_access'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- callers verify the nonce before data(); values are cast with absint() below.
         $editors = $raw['editors'] ?? array();
         if ( ! is_array( $editors ) ) {
             // Compatibility with previously rendered comma-separated ID forms.

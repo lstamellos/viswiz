@@ -56,6 +56,41 @@ jobs:
         shell: bash
         run: git diff --check ${{ github.event_name == 'pull_request' && format('{0}...HEAD', github.event.pull_request.base.sha) || 'HEAD^ HEAD' }}
 
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install PHP tools
+        run: composer install --no-interaction --prefer-dist
+
+      - name: PHPStan
+        run: composer phpstan -- --error-format=table
+
+      - name: PHPCS (WordPress security sniffs)
+        if: ${{ !cancelled() }}
+        run: composer phpcs -- --report=full
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: ESLint
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint:js
+
   wordpress-minimum-smoke:
     name: WordPress 6.5 + PHP 8.1 minimum smoke
     runs-on: ubuntu-latest
@@ -140,8 +175,17 @@ jobs:
       - name: REST permission matrix (route × role)
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-rest-matrix.php" --path=/tmp/wordpress --allow-root
 
+      - name: Translation template builds
+        run: |
+          wp i18n make-pot "$GITHUB_WORKSPACE" /tmp/viswiz.pot --slug=viswiz --domain=viswiz --exclude=vendor,tests,node_modules --allow-root
+          grep -q 'msgid "Items sold"' /tmp/viswiz.pot
+          grep -q 'msgid "Fixed dates"' /tmp/viswiz.pot
+
       - name: Benchmark admin collection scale
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-admin-performance.php" --path=/tmp/wordpress --allow-root
+
+      - name: Uninstall keeps data unless opted in, removes it when opted in
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-uninstall.php" --path=/tmp/wordpress --allow-root
 
   browser-e2e:
     name: Chromium browser E2E

@@ -17,7 +17,7 @@ final class RowBatchRepository {
         if ( count( $rows ) + count( $delete_uuids ) > self::MAX_BATCH ) {
             return new WP_Error(
                 'viswiz_row_batch_too_large',
-                sprintf( __( 'A single row edit batch is limited to %d changes.', 'viswiz' ), self::MAX_BATCH ),
+                sprintf( /* translators: %d: maximum number of changes */ __( 'A single row edit batch is limited to %d changes.', 'viswiz' ), self::MAX_BATCH ),
                 array( 'status' => 413 )
             );
         }
@@ -65,7 +65,7 @@ final class RowBatchRepository {
         global $wpdb;
         $wpdb->query( 'START TRANSACTION' );
         $datasets_table = Support::table( 'datasets' );
-        $locked = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$datasets_table} WHERE id=%d FOR UPDATE", $dataset_id ), ARRAY_A );
+        $locked = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$datasets_table} WHERE id=%d FOR UPDATE", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         if ( ! is_array( $locked ) ) {
             $wpdb->query( 'ROLLBACK' );
             return new WP_Error( 'viswiz_dataset_not_found', __( 'Dataset not found.', 'viswiz' ), array( 'status' => 404 ) );
@@ -94,11 +94,11 @@ final class RowBatchRepository {
             $deleted += $result;
         }
 
-        $next_sort = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$rows_table} WHERE dataset_id=%d", $dataset_id ) );
+        $next_sort = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$rows_table} WHERE dataset_id=%d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         $now       = current_time( 'mysql' );
         $saved     = 0;
         foreach ( $prepared_rows as $row ) {
-            $id   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$rows_table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $row['uuid'] ) );
+            $id   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$rows_table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $row['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             $data = $this->row_db_data( $dataset_id, $row, $now );
             if ( $id ) {
                 unset( $data['created_at'] );
