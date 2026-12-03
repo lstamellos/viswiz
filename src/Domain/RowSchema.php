@@ -54,7 +54,7 @@ final class RowSchema {
             if ( null === $value || ( is_string( $value ) && '' === trim( $value ) ) ) {
                 return self::field_error(
                     $field,
-                    sprintf( __( '“%s” is required for this dataset schema.', 'viswiz' ), self::field_label( $schema, $field ) )
+                    sprintf( /* translators: %s: field label */ __( '“%s” is required for this dataset schema.', 'viswiz' ), self::field_label( $schema, $field ) )
                 );
             }
         }
@@ -64,7 +64,7 @@ final class RowSchema {
                 continue;
             }
             if ( ! is_numeric( $row[ $field ] ) ) {
-                return self::field_error( $field, sprintf( __( '“%s” must be a number.', 'viswiz' ), self::field_label( $schema, $field ) ) );
+                return self::field_error( $field, sprintf( /* translators: %s: field label */ __( '“%s” must be a number.', 'viswiz' ), self::field_label( $schema, $field ) ) );
             }
             $row[ $field ] = (float) $row[ $field ];
         }

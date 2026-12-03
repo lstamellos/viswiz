@@ -384,7 +384,7 @@ final class SalesQuery {
 
     private function group_label( string $group, string $key ): string {
         if ( 'product' === $group ) {
-            return get_the_title( absint( $key ) ) ?: sprintf( __( 'Product #%d', 'viswiz' ), absint( $key ) );
+            return get_the_title( absint( $key ) ) ?: sprintf( /* translators: %d: product ID */ __( 'Product #%d', 'viswiz' ), absint( $key ) );
         }
         if ( 'status' === $group ) {
             return function_exists( 'wc_get_order_status_name' ) ? wc_get_order_status_name( $key ) : ucfirst( $key );
