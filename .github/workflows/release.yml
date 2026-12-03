@@ -46,9 +46,18 @@ jobs:
         run: |
           VERSION="$(sed -n "s/^define( 'VISWIZ_VERSION', '\\([^']*\\)' );/\\1/p" viswiz.php | head -n1)"
           HEADER_VERSION="$(sed -n 's/^ \* Version: //p' viswiz.php | head -n1)"
+          BLOCK_VERSION="$(php -r 'echo json_decode(file_get_contents("blocks/visualization/block.json"), true)["version"] ?? "";')"
           test -n "$VERSION"
           test "$VERSION" = "$HEADER_VERSION"
+          test "$VERSION" = "$BLOCK_VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up WP-CLI for translation template
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: wp-cli
+          coverage: none
 
       - name: Package and release
         env:
@@ -65,35 +74,24 @@ jobs:
           DIST_ROOT="${RUNNER_TEMP}/viswiz-release-${VERSION}"
           rm -rf "$DIST_ROOT"
           mkdir -p "$DIST_ROOT/viswiz"
-          rsync -a --delete \
-            --exclude '.git' \
-            --exclude '.github' \
-            --exclude '.replit' \
-            --exclude 'tests' \
-            --exclude 'vendor' \
-            --exclude 'node_modules' \
-            --exclude 'playwright-report' \
-            --exclude 'test-results' \
-            --exclude 'playwright.config.js' \
-            --exclude 'package.json' \
-            --exclude 'package-lock.json' \
-            --exclude 'eslint.config.js' \
-            --exclude 'phpstan.neon.dist' \
-            --exclude 'phpcs.xml.dist' \
-            --exclude '.phpunit.cache' \
-            --exclude 'phpunit.xml.dist' \
-            --exclude 'composer.lock' \
-            ./ "$DIST_ROOT/viswiz/"
+          rsync -a --delete --exclude-from=.distignore ./ "$DIST_ROOT/viswiz/"
+          test ! -e "$DIST_ROOT/viswiz/phpunit-output.txt"
+          test ! -e "$DIST_ROOT/viswiz/tests"
+          test ! -e "$DIST_ROOT/viswiz/vendor"
 
+          wp i18n make-pot "$DIST_ROOT/viswiz" "$DIST_ROOT/viswiz/languages/viswiz.pot" --slug=viswiz --domain=viswiz --allow-root
+          test -s "$DIST_ROOT/viswiz/languages/viswiz.pot"
           test -f "$DIST_ROOT/viswiz/viswiz.php"
           test -f "$DIST_ROOT/viswiz/src/Plugin.php"
           test -f "$DIST_ROOT/viswiz/blocks/visualization/block.json"
           (cd "$DIST_ROOT" && zip -qr "viswiz-${VERSION}.zip" viswiz)
           unzip -t "$DIST_ROOT/viswiz-${VERSION}.zip"
-          sha256sum "$DIST_ROOT/viswiz-${VERSION}.zip"
+          (cd "$DIST_ROOT" && sha256sum "viswiz-${VERSION}.zip" > "viswiz-${VERSION}.zip.sha256")
+          (cd "$DIST_ROOT" && sha256sum --check "viswiz-${VERSION}.zip.sha256")
 
           gh release create "$TAG" \
             "$DIST_ROOT/viswiz-${VERSION}.zip#WordPress installable plugin ZIP" \
+            "$DIST_ROOT/viswiz-${VERSION}.zip.sha256#SHA-256 checksum" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "VisWiz ${VERSION}" \

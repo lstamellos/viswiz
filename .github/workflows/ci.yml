@@ -172,8 +172,17 @@ jobs:
       - name: Run integration smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-smoke.php" --path=/tmp/wordpress --allow-root
 
+      - name: Translation template builds
+        run: |
+          wp i18n make-pot "$GITHUB_WORKSPACE" /tmp/viswiz.pot --slug=viswiz --domain=viswiz --exclude=vendor,tests,node_modules --allow-root
+          grep -q 'msgid "Items sold"' /tmp/viswiz.pot
+          grep -q 'msgid "Fixed dates"' /tmp/viswiz.pot
+
       - name: Benchmark admin collection scale
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-admin-performance.php" --path=/tmp/wordpress --allow-root
+
+      - name: Uninstall keeps data unless opted in, removes it when opted in
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-uninstall.php" --path=/tmp/wordpress --allow-root
 
   browser-e2e:
     name: Chromium browser E2E
