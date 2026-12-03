@@ -377,4 +377,22 @@ wp_set_current_user( $access_admin_id );
 wp_delete_post( $access_post_id, true );
 $repo->delete_with_usage_cleanup( $access_dataset_id );
 
+// Legacy targeted-write routes keep working but announce the editor routes as their successor.
+wp_set_current_user( $access_admin_id );
+$legacy_dataset_id = (int) $repo->create( array( 'name' => 'Legacy route fixture', 'schema_type' => 'categorical' ) );
+$legacy_request = new WP_REST_Request( 'POST', '/viswiz/v2/datasets/' . $legacy_dataset_id . '/rows' );
+$legacy_request->set_body_params( array( 'row' => array( 'label' => 'Legacy', 'value' => 1 ), 'expected_revision' => 1 ) );
+$legacy_response = rest_do_request( $legacy_request );
+viswiz_smoke_assert( 200 === $legacy_response->get_status(), 'Legacy row route stopped working.' );
+$legacy_headers = $legacy_response->get_headers();
+viswiz_smoke_assert( 'true' === ( $legacy_headers['Deprecation'] ?? '' ), 'Legacy row route did not send a Deprecation header.' );
+viswiz_smoke_assert( str_contains( (string) ( $legacy_headers['Link'] ?? '' ), '/viswiz/v2/datasets/' . $legacy_dataset_id . '/editor/rows>; rel="successor-version"' ), 'Legacy row route did not link its successor.' );
+$stale = new WP_REST_Request( 'POST', '/viswiz/v2/datasets/' . $legacy_dataset_id . '/rows' );
+$stale->set_body_params( array( 'row' => array( 'label' => 'Stale', 'value' => 2 ), 'expected_revision' => 1 ) );
+viswiz_smoke_assert( 409 === rest_do_request( $stale )->get_status(), 'Stale legacy write was not rejected after the transaction refactor.' );
+viswiz_smoke_assert( 2 === (int) $repo->get( $legacy_dataset_id )['revision'], 'Rejected write changed the dataset revision.' );
+viswiz_smoke_assert( 1 === count( $repo->get_rows( $legacy_dataset_id ) ), 'Rejected write changed the dataset rows.' );
+$repo->delete_with_usage_cleanup( $legacy_dataset_id );
+viswiz_smoke_assert( null === $repo->get( $legacy_dataset_id ), 'Dataset deletion did not commit.' );
+
 echo "VisWiz WordPress smoke tests passed.\n";

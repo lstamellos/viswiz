@@ -129,7 +129,7 @@ Data integrity and migration
 
 VisWiz 2 uses dedicated v2 tables for datasets, rows, graph nodes, graph relations and revisions.
 
-Normal editing uses targeted writes. Full replacement is reserved for explicit import/replace/restore operations and is transactional. Every data mutation creates a recoverable dataset revision.
+Normal editing uses targeted writes through `/viswiz/v2/datasets/{id}/editor/{rows|nodes|relations}`. The older `POST /datasets/{id}/{rows|nodes|relations}` and matching `DELETE …/{uuid}` routes still work but are deprecated: their responses carry `Deprecation: true` and a `Link` header pointing to the editor route, and they will be removed in a future major version. Full replacement is reserved for explicit import/replace/restore operations and is transactional. Every data mutation creates a recoverable dataset revision.
 
 The 1.x-to-2.x migration writes into separate v2 tables and deliberately leaves legacy tables untouched as a rollback/reference source until migration has been verified on the real installation.
 
