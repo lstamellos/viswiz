@@ -123,7 +123,7 @@
         const [width, frequency] = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
         const score = width > 1 ? frequency * 100 + width : 0;
         if (score > best.score) best = { delimiter, score };
-      } catch (_) {}
+      } catch (_) { /* A delimiter that cannot parse the sample simply scores zero. */ }
     });
     return best.delimiter;
   }

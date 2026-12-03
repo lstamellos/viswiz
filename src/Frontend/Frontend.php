@@ -45,7 +45,8 @@ final class Frontend {
         wp_register_script(
             'viswiz-block-editor',
             VISWIZ_URL . 'assets/viswiz-block.js',
-            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n' ),
+            // The editor preview renders with the public runtime, so it depends on it directly.
+            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n', 'viswiz-frontend', 'viswiz-graph-runtime' ),
             VISWIZ_VERSION,
             true
         );
@@ -54,6 +55,8 @@ final class Frontend {
             VISWIZ_DIR . 'blocks/visualization',
             array(
                 'editor_script'   => 'viswiz-block-editor',
+                // Loaded inside the (possibly iframed) editor canvas so the preview matches the site.
+                'editor_style'    => 'viswiz-frontend',
                 'render_callback' => array( self::class, 'render_block' ),
             )
         );
@@ -90,10 +93,11 @@ final class Frontend {
         self::enqueue_assets();
         $endpoint = rest_url( 'viswiz/v2/visualizations/' . $post_id );
         return sprintf(
-            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div></div>',
+            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div>%4$s</div>',
             $post_id,
             esc_url( $endpoint ),
-            esc_html__( 'Loading visualization…', 'viswiz' )
+            esc_html__( 'Loading visualization…', 'viswiz' ),
+            StaticFallback::render( $post_id ) // Escaped while it is built.
         );
     }
 
@@ -358,10 +362,6 @@ final class Frontend {
             'target'                => isset( $raw['target'] ) ? (float) $raw['target'] : (float) $defaults['target'],
             'refresh_ms'            => max( 60000, min( 1800000, absint( $raw['refresh_ms'] ?? $defaults['refresh_ms'] ) ) ),
         );
-    }
-
-    private static function settings( int $post_id, string $renderer = '' ): array {
-        return self::sanitize_settings( get_post_meta( $post_id, '_viswiz_settings', true ), $renderer );
     }
 
     private static function register_assets(): void {

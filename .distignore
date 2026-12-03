@@ -1,0 +1,21 @@
+# Paths excluded from the installable release ZIP (read by the release workflow).
+.git
+.github
+.gitignore
+.distignore
+.replit
+tests
+vendor
+node_modules
+playwright-report
+test-results
+playwright.config.js
+package.json
+package-lock.json
+.phpunit.cache
+phpunit.xml.dist
+phpunit-output.txt
+composer.lock
+eslint.config.js
+phpstan.neon.dist
+phpcs.xml.dist

@@ -119,7 +119,7 @@ final class VisualizationPreview {
             return;
         }
 
-        $raw = (array) wp_unslash( $_POST['viswiz_settings'] );
+        $raw = (array) wp_unslash( $_POST['viswiz_settings'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- normalized below and sanitized by Frontend::sanitize_settings(); nonce verified in this method.
         foreach ( self::BOOLEAN_SETTINGS as $key ) {
             $raw[ $key ] = isset( $raw[ $key ] ) ? rest_sanitize_boolean( $raw[ $key ] ) : false;
         }

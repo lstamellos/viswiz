@@ -165,7 +165,7 @@ final class Migrator {
         $id_map           = is_array( $id_map ) ? array_map( 'absint', $id_map ) : array();
 
         if ( $has_datasets ) {
-            $records = $wpdb->get_results( "SELECT * FROM {$legacy_datasets} ORDER BY id ASC", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+            $records = $wpdb->get_results( "SELECT * FROM {$legacy_datasets} ORDER BY id ASC", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- legacy plugin table name, no user input.
             foreach ( $records ?: array() as $record ) {
                 $legacy_id = (int) $record['id'];
                 $legacy_type = sanitize_key( (string) ( $record['data_type'] ?? '' ) );
@@ -200,7 +200,7 @@ final class Migrator {
                 }
 
                 $points = $wpdb->get_results(
-                    $wpdb->prepare( "SELECT * FROM {$legacy_points} WHERE dataset_id = %d ORDER BY sort_order ASC,id ASC", $legacy_id ),
+                    $wpdb->prepare( "SELECT * FROM {$legacy_points} WHERE dataset_id = %d ORDER BY sort_order ASC,id ASC", $legacy_id ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
                     ARRAY_A
                 );
 
@@ -248,7 +248,7 @@ final class Migrator {
                     $edges = array();
                     if ( $has_relations ) {
                         $relations = $wpdb->get_results(
-                            $wpdb->prepare( "SELECT * FROM {$legacy_relations} WHERE dataset_id = %d ORDER BY sort_order ASC,id ASC", $legacy_id ),
+                            $wpdb->prepare( "SELECT * FROM {$legacy_relations} WHERE dataset_id = %d ORDER BY sort_order ASC,id ASC", $legacy_id ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
                             ARRAY_A
                         );
                         foreach ( $relations ?: array() as $relation ) {
@@ -614,7 +614,7 @@ final class Migrator {
         }
         if ( $relations_table ) {
             global $wpdb;
-            $count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$relations_table} WHERE dataset_id = %d", $dataset_id ) );
+            $count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$relations_table} WHERE dataset_id = %d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             if ( $count > 0 ) {
                 return 'graph';
             }
