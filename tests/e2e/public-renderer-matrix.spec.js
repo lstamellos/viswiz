@@ -200,6 +200,24 @@ test('all public renderer modes remain contained and usable in a narrow constrai
   }
   await expect(host.locator('[data-audit-renderer="bar"] .viswiz-summary')).toContainText('Highest:');
   await expect(host.locator('[data-audit-renderer="flow_diagram"] details.viswiz-data-table')).toHaveCount(0);
+  await expect(host.locator('[data-audit-renderer="progress"] details.viswiz-data-table thead')).toContainText('Target');
+  await expect(host.locator('[data-audit-renderer="progress"] details.viswiz-data-table tbody tr').first()).toContainText('100');
+
+  // Paged charts keep their accessible name and summary link after changing page.
+  const paged = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.className = 'viswiz-visualization';
+    document.body.appendChild(box);
+    const rows = Array.from({ length: 90 }, (_, i) => ({ uuid: String(i), label: `Row ${i}`, value: i + 1 }));
+    window.VisWiz.render(box, { id: 'paged', renderer: 'bar', settings: { title: 'Paged bars' }, data: { rows } });
+    box.querySelector('.viswiz-rows-pagination button:last-of-type').click();
+    const image = box.querySelector('[role="img"]');
+    const result = { label: image?.getAttribute('aria-label'), describedby: image?.getAttribute('aria-describedby'), summary: box.querySelector('.viswiz-summary')?.id };
+    box.remove();
+    return result;
+  });
+  expect(paged.label).toBe('Paged bars');
+  expect(paged.describedby).toBe(paged.summary);
 
   await expect(host.locator('[data-audit-renderer="pie"] .viswiz-legend li')).toHaveCount(3);
   await expect(host.locator('[data-audit-renderer="progress"] .viswiz-progress-track').first()).toHaveAttribute('aria-valuenow', '62');

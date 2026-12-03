@@ -93,6 +93,9 @@
       const slice = all.slice(start, start + pageSize);
       surface.replaceChildren();
       renderPage(surface, { ...spec, data: { ...spec.data, rows: slice } });
+      // Later pages replace the chart image, so label it again from the existing summary.
+      const summary = container.querySelector(':scope > .viswiz-summary');
+      if (summary) labelImages(surface, summary.dataset.viswizName || '', summary.id);
       range.textContent = String(start + 1) + '–' + String(start + slice.length) + ' / ' + String(all.length);
       previous.disabled = page === 0;
       next.disabled = start + slice.length >= all.length;
@@ -730,7 +733,7 @@
     return names[renderer] || __('Visualization', 'viswiz');
   }
 
-  function tableColumns(all) {
+  function tableColumns(all, spec) {
     const labels = {
       label: __('Label', 'viswiz'), x_value: __('Date', 'viswiz'), x_numeric: __('X', 'viswiz'), y_value: __('Y', 'viswiz'),
       value: __('Value', 'viswiz'), latitude: __('Latitude', 'viswiz'), longitude: __('Longitude', 'viswiz'),
@@ -740,12 +743,18 @@
       .filter((key) => all.some((row) => present(row[key])))
       .map((key) => ({ key, label: labels[key], read: (row) => row[key] }));
     if (all.some((row) => present(row.meta?.text))) columns.push({ key: 'text', label: __('Text', 'viswiz'), read: (row) => row.meta?.text });
+    if (spec.renderer === 'progress') {
+      // Same fallback as renderProgress(), so 62/100 and 62/200 stay distinguishable.
+      const targetDefault = Number(spec.settings?.target || 0);
+      const readTarget = (row) => Number(row.meta?.target || targetDefault || 0) || '';
+      if (all.some((row) => present(readTarget(row)))) columns.push({ key: 'target', label: __('Target', 'viswiz'), read: readTarget });
+    }
     return columns;
   }
 
   function cellText(column, value, spec) {
     if (value === null || value === undefined || value === '') return '';
-    return ['value', 'y_value', 'x_numeric'].includes(column.key) ? formatNumber(value, spec) : String(value);
+    return ['value', 'y_value', 'x_numeric', 'target'].includes(column.key) ? formatNumber(value, spec) : String(value);
   }
 
   function chartSummary(spec, all) {
@@ -765,7 +774,7 @@
   }
 
   function buildDataTable(spec, all) {
-    const columns = tableColumns(all);
+    const columns = tableColumns(all, spec);
     const wrap = el('div', { class: 'viswiz-data-table-scroll' });
     const table = el('table', { class: 'viswiz-data-table-grid' });
     table.appendChild(el('caption', {}, spec.settings?.title || spec.title || rendererName(spec.renderer)));
@@ -787,17 +796,21 @@
     return wrap;
   }
 
+  function labelImages(root, name, id) {
+    root.querySelectorAll('[role="img"]').forEach((image) => {
+      image.setAttribute('aria-label', name);
+      image.setAttribute('aria-describedby', id);
+    });
+  }
+
   function addAccessibleData(container, spec) {
     if (GRAPH_RENDERERS.includes(spec.renderer)) return;
     const all = rows(spec);
     if (!all.length) return;
     const id = `viswiz-summary-${++accessibleIdSeq}`;
-    container.appendChild(el('p', { class: 'viswiz-summary viswiz-sr-only', id }, chartSummary(spec, all)));
     const name = spec.settings?.title || spec.title || rendererName(spec.renderer);
-    container.querySelectorAll('[role="img"]').forEach((image) => {
-      image.setAttribute('aria-label', name);
-      image.setAttribute('aria-describedby', id);
-    });
+    container.appendChild(el('p', { class: 'viswiz-summary viswiz-sr-only', id, 'data-viswiz-name': name }, chartSummary(spec, all)));
+    labelImages(container, name, id);
     if (spec.settings?.show_data_table === false) return;
     const details = el('details', { class: 'viswiz-data-table' });
     details.appendChild(el('summary', {}, __('Show data as table', 'viswiz')));
