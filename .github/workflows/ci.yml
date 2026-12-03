@@ -77,6 +77,7 @@ jobs:
         run: composer phpstan -- --error-format=table
 
       - name: PHPCS (WordPress security sniffs)
+        if: ${{ !cancelled() }}
         run: composer phpcs -- --report=full
 
       - name: Set up Node
@@ -85,6 +86,7 @@ jobs:
           node-version: '22'
 
       - name: ESLint
+        if: ${{ !cancelled() }}
         run: |
           npm install --no-audit --no-fund
           npm run lint:js
@@ -173,7 +175,8 @@ jobs:
       - name: WordPress Plugin Check (security, performance, accessibility)
         run: |
           wp plugin install plugin-check --activate --path=/tmp/wordpress --allow-root
-          wp plugin check viswiz --categories=security,performance,accessibility --exclude-directories=tests,vendor,node_modules,docs --format=table --path=/tmp/wordpress --allow-root | tee /tmp/plugin-check.txt
+          set -o pipefail
+          wp plugin check viswiz --require=/tmp/wordpress/wp-content/plugins/plugin-check/cli.php --categories=security,performance,accessibility --exclude-directories=tests,vendor,node_modules,docs --format=table --path=/tmp/wordpress --allow-root | tee /tmp/plugin-check.txt
           if grep -q 'ERROR' /tmp/plugin-check.txt; then echo 'Plugin Check reported errors.'; exit 1; fi
 
       - name: Benchmark admin collection scale
