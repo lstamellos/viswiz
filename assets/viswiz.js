@@ -717,6 +717,16 @@
     container.prepend(button);
   }
 
+  // Renderers added by extensions for keys registered through the `viswiz_renderers` PHP filter.
+  const customRenderers = Object.create(null);
+
+  function registerRenderer(name, fn) {
+    if (typeof name !== 'string' || !/^[a-z0-9_-]+$/.test(name) || typeof fn !== 'function') {
+      throw new TypeError('VisWiz.registerRenderer(name, fn) needs a lowercase key and a function.');
+    }
+    customRenderers[name] = fn;
+  }
+
   // Accessible alternatives for non-graph charts (WCAG 1.1.1): a text summary linked to the
   // chart image and an on-demand data table. Graph renderers have their own node list.
   const GRAPH_RENDERERS = ['graph', 'flow_diagram', 'org_chart'];
@@ -940,7 +950,8 @@
     container.replaceChildren();
     container.classList.add(`is-${spec.renderer || 'pie'}`);
     applyTheme(container, spec.settings || {});
-    const renderers = {
+    // Built-in keys come last so an extension cannot replace them.
+    const renderers = { ...customRenderers,
       pie: renderPie, bar: (c, s) => renderBars(c, s, false), column: (c, s) => renderBars(c, s, true),
       line: renderLine, area: (c, s) => renderLine(c, s, true), scatter: renderScatter, counter: renderCounter,
       timeline: renderTimeline, progress: renderProgress, map: renderMap, graph: renderGraph, flow_diagram: renderGraph,
@@ -951,6 +962,7 @@
     addDownloads(container, spec);
     addFullscreen(container, spec);
     renderedSpecs.set(container, spec);
+    container.dispatchEvent(new CustomEvent('viswiz:rendered', { bubbles: true, detail: { spec } }));
   }
 
   function load(container) {
@@ -971,6 +983,6 @@
   }
 
   function init() { document.querySelectorAll('[data-viswiz-visualization]').forEach(load); }
-  window.VisWiz = { render, load, init, getRenderedSpec: (container) => renderedSpecs.get(container) || null };
+  window.VisWiz = { render, load, init, registerRenderer, getRenderedSpec: (container) => renderedSpecs.get(container) || null };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

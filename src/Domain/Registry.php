@@ -95,7 +95,44 @@ final class Registry {
         );
     }
 
+    /**
+     * Renderers available to visualizations: the built-in set plus any added through the
+     * `viswiz_renderers` filter. Extensions may only add new keys; built-in renderers cannot be
+     * removed or redefined, because saved visualizations and payload rules depend on them.
+     * A custom renderer also needs a frontend implementation, registered with
+     * `window.VisWiz.registerRenderer( key, fn )`. See docs/EXTENDING.md.
+     *
+     * @return array<string, array{label: string, schemas: array<int, string>, woo_live: bool, settings: array<int, string>}>
+     */
     public static function renderers(): array {
+        $builtin = self::builtin_renderers();
+        $added   = apply_filters( 'viswiz_renderers', array() );
+        if ( ! is_array( $added ) || ! $added ) {
+            return $builtin;
+        }
+        $schemas = array_keys( self::schemas() );
+        $common  = array( 'title', 'primary_color', 'secondary_color', 'text_color', 'background_color', 'full_screen' );
+        foreach ( $added as $key => $definition ) {
+            $key = sanitize_key( (string) $key );
+            if ( '' === $key || isset( $builtin[ $key ] ) || ! is_array( $definition ) ) {
+                continue;
+            }
+            $supported = array_values( array_intersect( array_map( 'strval', (array) ( $definition['schemas'] ?? array() ) ), $schemas ) );
+            if ( ! $supported ) {
+                continue;
+            }
+            $builtin[ $key ] = array(
+                'label'    => sanitize_text_field( (string) ( $definition['label'] ?? $key ) ),
+                'schemas'  => $supported,
+                // WooCommerce live rows are categorical; only allow it where that schema is supported.
+                'woo_live' => ! empty( $definition['woo_live'] ) && in_array( 'categorical', $supported, true ),
+                'settings' => array_values( array_unique( array_merge( $common, array_map( 'sanitize_key', (array) ( $definition['settings'] ?? array() ) ) ) ) ),
+            );
+        }
+        return $builtin;
+    }
+
+    private static function builtin_renderers(): array {
         $common = array( 'title', 'primary_color', 'secondary_color', 'text_color', 'background_color', 'full_screen' );
         $graph  = array_merge(
             $common,

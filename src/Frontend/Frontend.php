@@ -92,13 +92,22 @@ final class Frontend {
 
         self::enqueue_assets();
         $endpoint = rest_url( 'viswiz/v2/visualizations/' . $post_id );
-        return sprintf(
+        $html     = sprintf(
             '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div>%4$s</div>',
             $post_id,
             esc_url( $endpoint ),
             esc_html__( 'Loading visualization…', 'viswiz' ),
             StaticFallback::render( $post_id ) // Escaped while it is built.
         );
+
+        /**
+         * Filters the container markup for an embedded visualization (shortcode or block).
+         * The returned HTML is output as-is, so a callback must escape anything it adds.
+         *
+         * @param string $html    Container markup.
+         * @param int    $post_id Visualization post ID.
+         */
+        return (string) apply_filters( 'viswiz_visualization_html', $html, $post_id );
     }
 
     public static function get_payload( int $post_id ) {
@@ -133,24 +142,33 @@ final class Frontend {
         if ( ! $dataset ) {
             return null;
         }
-        return '"' . md5(
-            (string) wp_json_encode(
-                array(
-                    VISWIZ_VERSION,
-                    determine_locale(),
-                    $post_id,
-                    get_post_field( 'post_modified_gmt', $post_id ),
-                    get_the_title( $post_id ),
-                    get_post_meta( $post_id, '_viswiz_renderer', true ),
-                    get_post_meta( $post_id, '_viswiz_settings', true ),
-                    $dataset_id,
-                    (int) $dataset['revision'],
-                    (string) $dataset['name'],
-                    (string) $dataset['schema_type'],
-                    'graph' === (string) $dataset['schema_type'] ? (int) get_option( self::MEDIA_EPOCH_OPTION, 0 ) : 0,
-                )
-            )
-        ) . '"';
+        /**
+         * Filters the values that identify a cached public payload. An extension that changes
+         * payloads through `viswiz_public_payload` based on anything else (an option, the time of
+         * day) must add that input here, or visitors keep receiving the cached version.
+         *
+         * @param array<int, mixed> $parts   Validator inputs.
+         * @param int               $post_id Visualization post ID.
+         */
+        $parts = (array) apply_filters(
+            'viswiz_payload_etag_parts',
+            array(
+                VISWIZ_VERSION,
+                determine_locale(),
+                $post_id,
+                get_post_field( 'post_modified_gmt', $post_id ),
+                get_the_title( $post_id ),
+                get_post_meta( $post_id, '_viswiz_renderer', true ),
+                get_post_meta( $post_id, '_viswiz_settings', true ),
+                $dataset_id,
+                (int) $dataset['revision'],
+                (string) $dataset['name'],
+                (string) $dataset['schema_type'],
+                'graph' === (string) $dataset['schema_type'] ? (int) get_option( self::MEDIA_EPOCH_OPTION, 0 ) : 0,
+            ),
+            $post_id
+        );
+        return '"' . md5( (string) wp_json_encode( $parts ) ) . '"';
     }
 
     public static function preview_payload( array $config ) {
@@ -215,7 +233,7 @@ final class Frontend {
             );
         }
 
-        return array(
+        $payload = array(
             'id'          => absint( $config['id'] ?? 0 ),
             'title'       => (string) ( $config['title'] ?? '' ),
             'renderer'    => $renderer,
@@ -226,6 +244,16 @@ final class Frontend {
             'meta'        => $meta,
             'refresh_ms'  => 'woo_live' === $source ? max( 60000, absint( $settings['refresh_ms'] ?? 120000 ) ) : 0,
         );
+
+        /**
+         * Filters the public payload sent to the browser, for saved visualizations and editor
+         * previews alike. It is public data: never add anything a visitor should not see.
+         * Saved payloads are cached per validator; see `viswiz_payload_etag_parts`.
+         *
+         * @param array<string, mixed> $payload Public payload.
+         * @param array<string, mixed> $config  Visualization configuration it was built from.
+         */
+        return (array) apply_filters( 'viswiz_public_payload', $payload, $config );
     }
 
     private static function public_dataset_payload( string $schema, array $payload ): array {
@@ -336,7 +364,7 @@ final class Frontend {
     public static function sanitize_settings( mixed $value, string $renderer = '' ): array {
         $raw      = Support::json_decode_array( $value );
         $defaults = Registry::renderer_setting_defaults( $renderer );
-        return array(
+        $clean    = array(
             'title'                 => sanitize_text_field( (string) ( $raw['title'] ?? $defaults['title'] ) ),
             'primary_color'         => Support::sanitize_color( $raw['primary_color'] ?? '', $defaults['primary_color'] ),
             'secondary_color'       => Support::sanitize_color( $raw['secondary_color'] ?? '', $defaults['secondary_color'] ),
@@ -362,6 +390,19 @@ final class Frontend {
             'target'                => isset( $raw['target'] ) ? (float) $raw['target'] : (float) $defaults['target'],
             'refresh_ms'            => max( 60000, min( 1800000, absint( $raw['refresh_ms'] ?? $defaults['refresh_ms'] ) ) ),
         );
+
+        /**
+         * Filters sanitized visualization settings. Unknown keys are dropped above, so a custom
+         * renderer keeps its own settings by reading them from `$raw` here. The callback is
+         * responsible for sanitizing every value it adds; core keys should be left alone.
+         *
+         * @param array<string, mixed> $clean    Sanitized settings.
+         * @param array<string, mixed> $raw      Unsanitized input.
+         * @param string               $renderer Renderer key.
+         */
+        $filtered = (array) apply_filters( 'viswiz_sanitize_settings', $clean, $raw, $renderer );
+        // Core keys always keep their sanitized values.
+        return array_merge( $filtered, $clean );
     }
 
     private static function register_assets(): void {
