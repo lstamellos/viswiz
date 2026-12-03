@@ -181,7 +181,7 @@ final class DatasetCollectionRepository {
             LEFT JOIN {$nodes} nf ON nf.dataset_id=e.dataset_id AND nf.uuid=e.from_node_uuid
             LEFT JOIN {$nodes} nt ON nt.dataset_id=e.dataset_id AND nt.uuid=e.to_node_uuid
             WHERE e.dataset_id=%d AND (nf.id IS NULL OR nt.id IS NULL)";
-        return (int) $wpdb->get_var( $wpdb->prepare( $sql, $dataset_id ) );
+        return (int) $wpdb->get_var( $wpdb->prepare( $sql, $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $sql interpolates only plugin table names; values use placeholders.
     }
 
     private function page_query( string $table, string $where_sql, array $params, int $page, int $per_page, string $order_by, callable $normalize ): array {
