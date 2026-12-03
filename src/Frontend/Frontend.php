@@ -45,7 +45,8 @@ final class Frontend {
         wp_register_script(
             'viswiz-block-editor',
             VISWIZ_URL . 'assets/viswiz-block.js',
-            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n' ),
+            // The editor preview renders with the public runtime, so it depends on it directly.
+            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n', 'viswiz-frontend', 'viswiz-graph-runtime' ),
             VISWIZ_VERSION,
             true
         );
@@ -54,6 +55,8 @@ final class Frontend {
             VISWIZ_DIR . 'blocks/visualization',
             array(
                 'editor_script'   => 'viswiz-block-editor',
+                // Loaded inside the (possibly iframed) editor canvas so the preview matches the site.
+                'editor_style'    => 'viswiz-frontend',
                 'render_callback' => array( self::class, 'render_block' ),
             )
         );
