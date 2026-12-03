@@ -117,7 +117,7 @@ final class Registry {
         );
 
         // Non-graph charts offer an accessible data table; graphs have their own accessible node list.
-        $chart = array_merge( $common, array( 'show_data_table' ) );
+        $chart = array_merge( $common, array( 'show_data_table', 'show_download' ) );
 
         return array(
             'pie'          => array( 'label' => 'Pie', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => array_merge( $chart, array( 'show_legend' ) ) ),
@@ -174,6 +174,8 @@ final class Registry {
             'full_screen'           => true,
             'show_legend'           => $enabled( 'show_legend' ),
             'show_data_table'       => $enabled( 'show_data_table' ),
+            // Downloads are opt-in: a site owner decides whether visitors may take the data away.
+            'show_download'         => false,
             'show_graph_toolbar'    => $enabled( 'show_graph_toolbar' ),
             'show_graph_search'     => $enabled( 'show_graph_search' ),
             'show_graph_filters'    => $enabled( 'show_graph_filters' ),

@@ -10,3 +10,8 @@
 .viswiz-rows-pagination button{min-width:76px;padding:6px 12px;border:1px solid #94a3b8;border-radius:6px;background:var(--viswiz-bg,#fff);color:var(--viswiz-text,#111827);cursor:pointer}
 .viswiz-rows-pagination button:disabled{opacity:.45;cursor:default}
 .viswiz-rows-pagination span{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Opt-in download controls. */
+.viswiz-visualization .viswiz-downloads{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.viswiz-visualization .viswiz-download{padding:3px 10px;border:1px solid #64748b;border-radius:4px;background:#fff;color:#111827;font:inherit;font-size:.85em;cursor:pointer}
+.viswiz-visualization .viswiz-download:focus-visible{outline:3px solid #111827;outline-offset:2px}

@@ -12,7 +12,7 @@ final class PublicChartAccessibilityTest extends TestCase {
         self::assertStringContainsString( 'TABLE_ROW_LIMIT = 1000', $js );
 
         $registry = file_get_contents( $root . '/src/Domain/Registry.php' );
-        self::assertStringContainsString( "\$chart = array_merge( \$common, array( 'show_data_table' ) );", $registry );
+        self::assertStringContainsString( "\$chart = array_merge( \$common, array( 'show_data_table', 'show_download' ) );", $registry );
         self::assertStringContainsString( "'show_data_table'       => \$enabled( 'show_data_table' ),", $registry );
         self::assertStringContainsString( "'show_data_table'", file_get_contents( $root . '/src/Frontend/Frontend.php' ) );
         self::assertStringContainsString( "'show_data_table'", file_get_contents( $root . '/src/Admin/VisualizationPreview.php' ) );
