@@ -46,7 +46,7 @@ final class SpreadsheetEditorApi {
         if ( count( $rows ) + count( $deletes ) > RowBatchRepository::MAX_BATCH ) {
             return new WP_Error(
                 'viswiz_row_batch_too_large',
-                sprintf( __( 'A single row edit batch is limited to %d changes.', 'viswiz' ), RowBatchRepository::MAX_BATCH ),
+                sprintf( /* translators: %d: maximum number of changes */ __( 'A single row edit batch is limited to %d changes.', 'viswiz' ), RowBatchRepository::MAX_BATCH ),
                 array( 'status' => 413 )
             );
         }
