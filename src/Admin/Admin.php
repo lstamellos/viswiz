@@ -389,65 +389,241 @@ final class Admin {
         self::require_dataset_cap();
         check_admin_referer( 'viswiz_dataset_create' );
         $repo = new DatasetRepository();
-        $id   = $repo->create( array( 'name' => wp_unslash( $_POST['name'] ?? '' ), 'description' => wp_unslash( $_POST['description'] ?? '' ), 'schema_type' => wp_unslash( $_POST['schema_type'] ?? 'categorical' ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::create() sanitizes name, description and schema type; nonce checked above.
-        if ( is_wp_error( $id ) ) { wp_die( esc_html( $id->get_error_message() ) ); }
-        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $id ) ); exit;
+        $id   = $repo->create(
+            array(
+                'name'        => wp_unslash( $_POST['name'] ?? '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::create() sanitizes it; nonce checked above.
+                'description' => wp_unslash( $_POST['description'] ?? '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::create() sanitizes it; nonce checked above.
+                'schema_type' => wp_unslash( $_POST['schema_type'] ?? 'categorical' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::create() validates it against the registry; nonce checked above.
+            )
+        );
+        if ( is_wp_error( $id ) ) {
+            wp_die( esc_html( $id->get_error_message() ) );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $id ) );
+        exit;
     }
 
     public static function update_dataset(): void {
-        self::require_dataset_cap(); $id = absint( $_POST['dataset_id'] ?? 0 ); if ( ! Permissions::can_edit_dataset( $id ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); } check_admin_referer( 'viswiz_dataset_update_' . $id );
-        $repo = new DatasetRepository(); $result = $repo->update_metadata( $id, array( 'name' => wp_unslash( $_POST['name'] ?? '' ), 'description' => wp_unslash( $_POST['description'] ?? '' ) ), absint( $_POST['expected_revision'] ?? 0 ) ?: null ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::update_metadata() sanitizes name and description; nonce checked on this line.
-        if ( is_wp_error( $result ) ) { wp_die( esc_html( $result->get_error_message() ) ); }
-        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $id . '&updated=1' ) ); exit;
+        self::require_dataset_cap();
+        $id = absint( $_POST['dataset_id'] ?? 0 );
+        if ( ! Permissions::can_edit_dataset( $id ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        check_admin_referer( 'viswiz_dataset_update_' . $id );
+        $repo   = new DatasetRepository();
+        $result = $repo->update_metadata(
+            $id,
+            array(
+                'name'        => wp_unslash( $_POST['name'] ?? '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::update_metadata() sanitizes it; nonce checked above.
+                'description' => wp_unslash( $_POST['description'] ?? '' ), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- DatasetRepository::update_metadata() sanitizes it; nonce checked above.
+            ),
+            absint( $_POST['expected_revision'] ?? 0 ) ?: null
+        );
+        if ( is_wp_error( $result ) ) {
+            wp_die( esc_html( $result->get_error_message() ) );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $id . '&updated=1' ) );
+        exit;
     }
 
     public static function duplicate_dataset(): void {
-        self::require_dataset_cap(); $id = absint( $_GET['dataset_id'] ?? 0 ); if ( ! Permissions::can_edit_dataset( $id ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); } check_admin_referer( 'viswiz_dataset_duplicate_' . $id ); $repo = new DatasetRepository(); $new_id = $repo->duplicate( $id ); if ( is_wp_error( $new_id ) ) { wp_die( esc_html( $new_id->get_error_message() ) ); } wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $new_id ) ); exit;
+        self::require_dataset_cap();
+        $id = absint( $_GET['dataset_id'] ?? 0 );
+        if ( ! Permissions::can_edit_dataset( $id ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        check_admin_referer( 'viswiz_dataset_duplicate_' . $id );
+        $repo   = new DatasetRepository();
+        $new_id = $repo->duplicate( $id );
+        if ( is_wp_error( $new_id ) ) {
+            wp_die( esc_html( $new_id->get_error_message() ) );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&dataset_id=' . $new_id ) );
+        exit;
     }
 
     public static function delete_dataset(): void {
-        self::require_dataset_cap(); $id = absint( $_GET['dataset_id'] ?? 0 ); if ( ! Permissions::can_edit_dataset( $id ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); } check_admin_referer( 'viswiz_dataset_delete_' . $id ); $repo = new DatasetRepository(); $repo->delete_with_usage_cleanup( $id ); wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&deleted=1' ) ); exit;
+        self::require_dataset_cap();
+        $id = absint( $_GET['dataset_id'] ?? 0 );
+        if ( ! Permissions::can_edit_dataset( $id ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        check_admin_referer( 'viswiz_dataset_delete_' . $id );
+        $repo = new DatasetRepository();
+        $repo->delete_with_usage_cleanup( $id );
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-datasets&deleted=1' ) );
+        exit;
     }
 
     public static function export_dataset(): void {
-        self::require_dataset_cap(); $id = absint( $_GET['dataset_id'] ?? 0 ); if ( ! Permissions::can_edit_dataset( $id ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); } check_admin_referer( 'viswiz_dataset_export_' . $id ); $repo = new DatasetRepository(); $dataset = $repo->get( $id ); if ( ! $dataset ) { wp_die( esc_html__( 'Dataset not found.', 'viswiz' ) ); } nocache_headers(); header( 'Content-Type: application/json; charset=utf-8' ); header( 'Content-Disposition: attachment; filename="viswiz-dataset-' . $id . '-r' . (int) $dataset['revision'] . '.json"' ); echo wp_json_encode( array( 'format' => 'viswiz-dataset-v2', 'dataset' => $dataset, 'payload' => $repo->get_payload( $id ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ); exit;
+        self::require_dataset_cap();
+        $id = absint( $_GET['dataset_id'] ?? 0 );
+        if ( ! Permissions::can_edit_dataset( $id ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        check_admin_referer( 'viswiz_dataset_export_' . $id );
+        $repo    = new DatasetRepository();
+        $dataset = $repo->get( $id );
+        if ( ! $dataset ) {
+            wp_die( esc_html__( 'Dataset not found.', 'viswiz' ) );
+        }
+        nocache_headers();
+        header( 'Content-Type: application/json; charset=utf-8' );
+        header( 'Content-Disposition: attachment; filename="viswiz-dataset-' . $id . '-r' . (int) $dataset['revision'] . '.json"' );
+        echo wp_json_encode(
+            array(
+                'format'  => 'viswiz-dataset-v2',
+                'dataset' => $dataset,
+                'payload' => $repo->get_payload( $id ),
+            ),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+        exit;
     }
 
-    public static function node_types_page(): void { self::schema_page( 'node' ); }
-    public static function relation_types_page(): void { self::schema_page( 'relation' ); }
+    public static function node_types_page(): void {
+        self::schema_page( 'node' );
+    }
+
+    public static function relation_types_page(): void {
+        self::schema_page( 'relation' );
+    }
 
     private static function schema_page( string $kind ): void {
-        if ( ! current_user_can( 'manage_viswiz_schema' ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); }
-        $is_node = 'node' === $kind; $schema = $is_node ? Registry::node_types() : Registry::relation_types(); $action = $is_node ? 'viswiz_save_node_schema' : 'viswiz_save_relation_schema';
+        if ( ! current_user_can( 'manage_viswiz_schema' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        $is_node = 'node' === $kind;
+        $schema  = $is_node ? Registry::node_types() : Registry::relation_types();
+        $action  = $is_node ? 'viswiz_save_node_schema' : 'viswiz_save_relation_schema';
         ?><div class="wrap viswiz-admin-wrap"><h1><?php echo $is_node ? esc_html__( 'Node types', 'viswiz' ) : esc_html__( 'Relation types', 'viswiz' ); ?></h1><p><?php esc_html_e( 'Global schema changes require the dedicated manage_viswiz_schema capability. Dataset editors cannot approve schema changes through autosave.', 'viswiz' ); ?></p><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><input type="hidden" name="action" value="<?php echo esc_attr( $action ); ?>"><?php wp_nonce_field( $action ); ?><table class="widefat striped viswiz-table"><thead><tr><th>Slug</th><th>Label</th><?php if ( $is_node ) : ?><th>Subtypes (slug=Label)</th><th>Color</th><?php else : ?><th>Direction</th><th>Source type</th><th>Target type</th><th>Inverse label</th><?php endif; ?></tr></thead><tbody>
         <?php $index=0; foreach ( $schema as $slug => $item ) : ?><tr><td><input name="schema[<?php echo esc_attr((string)$index); ?>][slug]" value="<?php echo esc_attr($slug); ?>"></td><td><input name="schema[<?php echo esc_attr((string)$index); ?>][label]" value="<?php echo esc_attr($item['label'] ?? ''); ?>"></td><?php if ($is_node): ?><td><textarea name="schema[<?php echo esc_attr((string)$index); ?>][subtypes]" rows="3"><?php foreach ((array)($item['subtypes']??array()) as $s=>$l) { echo esc_textarea($s.'='.$l)."\n"; } ?></textarea></td><td><input type="color" name="schema[<?php echo esc_attr((string)$index); ?>][color]" value="<?php echo esc_attr($item['color']??'#2563eb'); ?>"></td><?php else: ?><td><select name="schema[<?php echo esc_attr((string)$index); ?>][direction]"><?php foreach(array('directed','bidirectional','undirected') as $d):?><option <?php selected($item['direction']??'directed',$d);?>><?php echo esc_html($d);?></option><?php endforeach;?></select></td><td><input name="schema[<?php echo esc_attr((string)$index); ?>][source_type]" value="<?php echo esc_attr($item['source_type']??'');?>"></td><td><input name="schema[<?php echo esc_attr((string)$index); ?>][target_type]" value="<?php echo esc_attr($item['target_type']??'');?>"></td><td><input name="schema[<?php echo esc_attr((string)$index); ?>][inverse_label]" value="<?php echo esc_attr($item['inverse_label']??'');?>"></td><?php endif;?></tr><?php $index++; endforeach; ?>
         <tr><td><input name="schema[new][slug]" placeholder="new_slug"></td><td><input name="schema[new][label]" placeholder="New type"></td><?php if($is_node):?><td><textarea name="schema[new][subtypes]"></textarea></td><td><input type="color" name="schema[new][color]" value="#2563eb"></td><?php else:?><td><select name="schema[new][direction]"><option>directed</option><option>bidirectional</option><option>undirected</option></select></td><td><input name="schema[new][source_type]"></td><td><input name="schema[new][target_type]"></td><td><input name="schema[new][inverse_label]"></td><?php endif;?></tr>
         </tbody></table><p><button class="button button-primary"><?php esc_html_e('Save schema','viswiz');?></button></p></form></div><?php
     }
 
-    public static function save_node_schema(): void { self::save_schema( 'node' ); }
-    public static function save_relation_schema(): void { self::save_schema( 'relation' ); }
+    public static function save_node_schema(): void {
+        self::save_schema( 'node' );
+    }
+
+    public static function save_relation_schema(): void {
+        self::save_schema( 'relation' );
+    }
+
     private static function save_schema( string $kind ): void {
-        if ( ! current_user_can( 'manage_viswiz_schema' ) ) { wp_die( esc_html__( 'Permission denied.', 'viswiz' ) ); }
-        $action = 'node' === $kind ? 'viswiz_save_node_schema' : 'viswiz_save_relation_schema'; check_admin_referer( $action ); $raw = wp_unslash( $_POST['schema'] ?? array() ); $schema=array(); foreach((array)$raw as $item){ if(!is_array($item)||empty($item['slug']))continue; if('node'===$kind){$subs=array(); foreach(preg_split('/\r?\n/',(string)($item['subtypes']??''))?:array() as $line){ if(!str_contains($line,'='))continue; [$s,$l]=array_map('trim',explode('=',$line,2)); if($s&&$l)$subs[sanitize_key($s)]=sanitize_text_field($l);} $item['subtypes']=$subs;} $schema[sanitize_key((string)$item['slug'])]=$item; } $result='node'===$kind?Registry::update_node_types($schema):Registry::update_relation_types($schema); if(is_wp_error($result))wp_die(esc_html($result->get_error_message())); wp_safe_redirect(admin_url('admin.php?page=viswiz-'.$kind.'-types&saved=1')); exit; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every schema field is sanitized field by field below; nonce checked on this line.
+        if ( ! current_user_can( 'manage_viswiz_schema' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        $action = 'node' === $kind ? 'viswiz_save_node_schema' : 'viswiz_save_relation_schema';
+        check_admin_referer( $action );
+        $raw    = wp_unslash( $_POST['schema'] ?? array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the slug and subtypes are sanitized below; Registry::update_*_types() sanitizes every other field. Nonce checked above.
+        $schema = array();
+        foreach ( (array) $raw as $item ) {
+            if ( ! is_array( $item ) || empty( $item['slug'] ) ) {
+                continue;
+            }
+            if ( 'node' === $kind ) {
+                $subs = array();
+                foreach ( preg_split( '/\r?\n/', (string) ( $item['subtypes'] ?? '' ) ) ?: array() as $line ) {
+                    if ( ! str_contains( $line, '=' ) ) {
+                        continue;
+                    }
+                    [ $s, $l ] = array_map( 'trim', explode( '=', $line, 2 ) );
+                    if ( $s && $l ) {
+                        $subs[ sanitize_key( $s ) ] = sanitize_text_field( $l );
+                    }
+                }
+                $item['subtypes'] = $subs;
+            }
+            $schema[ sanitize_key( (string) $item['slug'] ) ] = $item;
+        }
+        $result = 'node' === $kind ? Registry::update_node_types( $schema ) : Registry::update_relation_types( $schema );
+        if ( is_wp_error( $result ) ) {
+            wp_die( esc_html( $result->get_error_message() ) );
+        }
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-' . $kind . '-types&saved=1' ) );
+        exit;
     }
 
     public static function settings_page(): void {
-        if(!current_user_can('manage_viswiz_settings'))wp_die(esc_html__('Permission denied.','viswiz')); $settings=get_option('viswiz_settings_v2',array()); ?>
+        if ( ! current_user_can( 'manage_viswiz_settings' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        $settings = get_option( 'viswiz_settings_v2', array() );
+        ?>
         <div class="wrap viswiz-admin-wrap"><h1><?php esc_html_e('VisWiz settings','viswiz');?></h1><form method="post" action="<?php echo esc_url(admin_url('admin-post.php'));?>"><input type="hidden" name="action" value="viswiz_save_settings"><?php wp_nonce_field('viswiz_save_settings');?><section class="viswiz-card"><h2><?php esc_html_e('Runtime defaults','viswiz');?></h2><label class="viswiz-field"><span><?php esc_html_e('Default live cache / refresh floor (seconds)','viswiz');?></span><input type="number" min="60" max="1800" name="cache_seconds" value="<?php echo esc_attr((string)absint($settings['cache_seconds']??120));?>"></label><p class="description"><?php esc_html_e('Per-visualization refresh can be longer, but never shorter than one minute.','viswiz');?></p></section><p><button class="button button-primary"><?php esc_html_e('Save settings','viswiz');?></button></p></form></div><?php
     }
 
-    public static function save_settings(): void { if(!current_user_can('manage_viswiz_settings'))wp_die(esc_html__('Permission denied.','viswiz')); check_admin_referer('viswiz_save_settings'); update_option('viswiz_settings_v2',array('cache_seconds'=>min(1800,max(60,absint($_POST['cache_seconds']??120)))),false); wp_safe_redirect(admin_url('admin.php?page=viswiz-settings&saved=1')); exit; }
+    public static function save_settings(): void {
+        if ( ! current_user_can( 'manage_viswiz_settings' ) ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+        check_admin_referer( 'viswiz_save_settings' );
+        update_option( 'viswiz_settings_v2', array( 'cache_seconds' => min( 1800, max( 60, absint( $_POST['cache_seconds'] ?? 120 ) ) ) ), false );
+        wp_safe_redirect( admin_url( 'admin.php?page=viswiz-settings&saved=1' ) );
+        exit;
+    }
 
-    public static function visualization_columns( array $columns ): array { $columns['viswiz_renderer']=__('Renderer','viswiz'); $columns['viswiz_dataset']=__('Dataset','viswiz'); $columns['viswiz_shortcode']=__('Shortcode','viswiz'); return $columns; }
-    public static function visualization_column( string $column, int $post_id ): void { if('viswiz_renderer'===$column){echo '<code>'.esc_html((string)get_post_meta($post_id,'_viswiz_renderer',true)).'</code>';} elseif('viswiz_dataset'===$column){$id=absint(get_post_meta($post_id,'_viswiz_dataset_id',true)); if($id){$repo=new DatasetRepository();$d=$repo->get($id);echo $d?esc_html($d['name']):'—';}else{echo esc_html__('Woo live','viswiz');}} elseif('viswiz_shortcode'===$column){echo '<code>[viswiz_visualization id=&quot;'.esc_html((string)$post_id).'&quot;]</code>';}}
+    public static function visualization_columns( array $columns ): array {
+        $columns['viswiz_renderer']  = __( 'Renderer', 'viswiz' );
+        $columns['viswiz_dataset']   = __( 'Dataset', 'viswiz' );
+        $columns['viswiz_shortcode'] = __( 'Shortcode', 'viswiz' );
+        return $columns;
+    }
+
+    public static function visualization_column( string $column, int $post_id ): void {
+        if ( 'viswiz_renderer' === $column ) {
+            echo '<code>' . esc_html( (string) get_post_meta( $post_id, '_viswiz_renderer', true ) ) . '</code>';
+        } elseif ( 'viswiz_dataset' === $column ) {
+            $id = absint( get_post_meta( $post_id, '_viswiz_dataset_id', true ) );
+            if ( $id ) {
+                $repo    = new DatasetRepository();
+                $dataset = $repo->get( $id );
+                echo $dataset ? esc_html( $dataset['name'] ) : '—';
+            } else {
+                echo esc_html__( 'Woo live', 'viswiz' );
+            }
+        } elseif ( 'viswiz_shortcode' === $column ) {
+            echo '<code>[viswiz_visualization id=&quot;' . esc_html( (string) $post_id ) . '&quot;]</code>';
+        }
+    }
 
     private static function render_woo_fields( array $woo ): void {
-        $metric=sanitize_key((string)($woo['metric']??'revenue')); $group=sanitize_key((string)($woo['group_by']??'total')); $mode=sanitize_key((string)($woo['period_mode']??'relative')); $unit=sanitize_key((string)($woo['period_unit']??'months')); ?>
+        $metric = sanitize_key( (string) ( $woo['metric'] ?? 'revenue' ) );
+        $group  = sanitize_key( (string) ( $woo['group_by'] ?? 'total' ) );
+        $mode   = sanitize_key( (string) ( $woo['period_mode'] ?? 'relative' ) );
+        $unit   = sanitize_key( (string) ( $woo['period_unit'] ?? 'months' ) );
+        ?>
         <div class="viswiz-form-grid viswiz-woo-fields"><label><span><?php esc_html_e('Metric','viswiz');?></span><select name="viswiz_woo[metric]" data-viswiz-woo="metric"><?php WooFieldChoices::options(WooFieldChoices::metrics(),$metric);?></select></label><label><span><?php esc_html_e('Group by','viswiz');?></span><select name="viswiz_woo[group_by]" data-viswiz-woo="group_by"><?php WooFieldChoices::options(WooFieldChoices::group_by(),$group);?></select></label><label><span><?php esc_html_e('Period mode','viswiz');?></span><select name="viswiz_woo[period_mode]" data-viswiz-woo="period_mode"><?php WooFieldChoices::options(WooFieldChoices::period_modes(),$mode);?></select></label><label><span><?php esc_html_e('Period value','viswiz');?></span><input type="number" min="1" name="viswiz_woo[period_value]" data-viswiz-woo="period_value" value="<?php echo esc_attr((string)absint($woo['period_value']??12));?>"></label><label><span><?php esc_html_e('Period unit','viswiz');?></span><select name="viswiz_woo[period_unit]" data-viswiz-woo="period_unit"><?php WooFieldChoices::options(WooFieldChoices::period_units(),$unit);?></select></label><label><span><?php esc_html_e('Fixed start','viswiz');?></span><input type="date" name="viswiz_woo[period_start]" data-viswiz-woo="period_start" value="<?php echo esc_attr((string)($woo['period_start']??''));?>"></label><label><span><?php esc_html_e('Fixed end','viswiz');?></span><input type="date" name="viswiz_woo[period_end]" data-viswiz-woo="period_end" value="<?php echo esc_attr((string)($woo['period_end']??''));?>"></label><label><span><?php esc_html_e('Product IDs','viswiz');?></span><input name="viswiz_woo[product_ids]" data-viswiz-woo="product_ids" value="<?php echo esc_attr(implode(',',Support::int_list($woo['product_ids']??array())));?>"></label><label><span><?php esc_html_e('Category IDs','viswiz');?></span><input name="viswiz_woo[category_ids]" data-viswiz-woo="category_ids" value="<?php echo esc_attr(implode(',',Support::int_list($woo['category_ids']??array())));?>"></label><label><span><?php esc_html_e('Date basis','viswiz');?></span><select name="viswiz_woo[date_basis]" data-viswiz-woo="date_basis"><?php WooFieldChoices::options(WooFieldChoices::date_bases(),sanitize_key((string)($woo['date_basis']??'created')));?></select></label><label><span><?php esc_html_e('Revenue basis','viswiz');?></span><select name="viswiz_woo[revenue_basis]" data-viswiz-woo="revenue_basis"><?php WooFieldChoices::options(WooFieldChoices::revenue_bases(),sanitize_key((string)($woo['revenue_basis']??'gross')));?></select></label></div><?php self::checkbox('viswiz_woo[deduct_refunds]',!isset($woo['deduct_refunds'])||rest_sanitize_boolean($woo['deduct_refunds']),__('Deduct refunds','viswiz'),'deduct_refunds');
     }
 
-    private static function woo_config_from_post(): array { $raw=wp_unslash($_POST['viswiz_woo']??array()); return array('metric'=>sanitize_key($raw['metric']??'revenue'),'group_by'=>sanitize_key($raw['group_by']??'total'),'period_mode'=>sanitize_key($raw['period_mode']??'relative'),'period_value'=>absint($raw['period_value']??12),'period_unit'=>sanitize_key($raw['period_unit']??'months'),'period_start'=>sanitize_text_field($raw['period_start']??''),'period_end'=>sanitize_text_field($raw['period_end']??''),'product_ids'=>Support::int_list($raw['product_ids']??array()),'category_ids'=>Support::int_list($raw['category_ids']??array()),'date_basis'=>sanitize_key($raw['date_basis']??'created'),'revenue_basis'=>sanitize_key($raw['revenue_basis']??'gross'),'deduct_refunds'=>isset($raw['deduct_refunds'])); } // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each key is sanitized below; only called from save_visualization() after its nonce check.
-    private static function checkbox( string $name, bool $checked, string $label, string $woo_field='' ): void { echo '<label class="viswiz-check"><input type="checkbox" name="'.esc_attr($name).'" value="1" '.checked($checked,true,false).( '' !== $woo_field ? ' data-viswiz-woo="'.esc_attr($woo_field).'"' : '' ).'> '.esc_html($label).'</label>'; }
-    private static function require_dataset_cap(): void { if(!Permissions::can_create_dataset())wp_die(esc_html__('Permission denied.','viswiz')); }
+    // Only called from save_visualization() after its nonce check.
+    private static function woo_config_from_post(): array {
+        $raw = wp_unslash( $_POST['viswiz_woo'] ?? array() ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each key is sanitized below; nonce checked by the caller.
+        return array(
+            'metric'         => sanitize_key( $raw['metric'] ?? 'revenue' ),
+            'group_by'       => sanitize_key( $raw['group_by'] ?? 'total' ),
+            'period_mode'    => sanitize_key( $raw['period_mode'] ?? 'relative' ),
+            'period_value'   => absint( $raw['period_value'] ?? 12 ),
+            'period_unit'    => sanitize_key( $raw['period_unit'] ?? 'months' ),
+            'period_start'   => sanitize_text_field( $raw['period_start'] ?? '' ),
+            'period_end'     => sanitize_text_field( $raw['period_end'] ?? '' ),
+            'product_ids'    => Support::int_list( $raw['product_ids'] ?? array() ),
+            'category_ids'   => Support::int_list( $raw['category_ids'] ?? array() ),
+            'date_basis'     => sanitize_key( $raw['date_basis'] ?? 'created' ),
+            'revenue_basis'  => sanitize_key( $raw['revenue_basis'] ?? 'gross' ),
+            'deduct_refunds' => isset( $raw['deduct_refunds'] ),
+        );
+    }
+
+    private static function checkbox( string $name, bool $checked, string $label, string $woo_field = '' ): void {
+        $woo_attr = '' !== $woo_field ? ' data-viswiz-woo="' . esc_attr( $woo_field ) . '"' : '';
+        echo '<label class="viswiz-check"><input type="checkbox" name="' . esc_attr( $name ) . '" value="1" ' . checked( $checked, true, false ) . $woo_attr . '> ' . esc_html( $label ) . '</label>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every part is escaped above or comes from checked().
+    }
+
+    private static function require_dataset_cap(): void {
+        if ( ! Permissions::can_create_dataset() ) {
+            wp_die( esc_html__( 'Permission denied.', 'viswiz' ) );
+        }
+    }
 }

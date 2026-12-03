@@ -62,8 +62,8 @@ final class WooSourceSelectionTest extends TestCase {
         $query = file_get_contents( $this->root . '/src/WooCommerce/SalesQuery.php' );
         $plugin = file_get_contents( $this->root . '/viswiz.php' );
 
-        self::assertStringContainsString( "'product_ids'=>Support::int_list", $admin );
-        self::assertStringContainsString( "'category_ids'=>Support::int_list", $admin );
+        self::assertStringContainsString( "'product_ids'    => Support::int_list", $admin );
+        self::assertStringContainsString( "'category_ids'   => Support::int_list", $admin );
         self::assertStringContainsString( "'product_ids'     => Support::int_list", $query );
         self::assertStringContainsString( "'category_ids'    => Support::int_list", $query );
         self::assertStringContainsString( "define( 'VISWIZ_DB_VERSION', 20000 );", $plugin );
