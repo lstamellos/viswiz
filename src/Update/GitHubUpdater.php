@@ -7,6 +7,9 @@ final class GitHubUpdater {
     private const CACHE_KEY  = 'viswiz_github_latest_release_v2';
     private const FAILURE_TTL = HOUR_IN_SECONDS;
     private const CHECKSUM_MAX_BYTES = 1024;
+    private const PACKAGE_PATTERN = '#^https://github\.com/lstamellos/viswiz/releases/download/[^/?\#]+/viswiz-([0-9][0-9A-Za-z.+-]*)\.zip$#';
+    /** Releases up to this version were published before checksums existed. */
+    private const LAST_UNSIGNED_VERSION = '2.0.45';
 
     public static function register(): void {
         add_filter( 'pre_set_site_transient_update_plugins', array( self::class, 'check' ) );
@@ -58,7 +61,6 @@ final class GitHubUpdater {
         $data = array(
             'version'      => $version,
             'package'      => $package,
-            'checksum_url' => self::asset( $release, 'viswiz-' . $version . '.zip.sha256' ),
             'url'          => esc_url_raw( (string) ( $release['html_url'] ?? self::REPOSITORY ) ),
             'published_at' => sanitize_text_field( (string) ( $release['published_at'] ?? '' ) ),
             'body'         => (string) ( $release['body'] ?? '' ),
@@ -115,22 +117,23 @@ final class GitHubUpdater {
     }
 
     /**
-     * Verify the release ZIP against the SHA-256 checksum published with the release.
+     * Verify a VisWiz release ZIP against the SHA-256 checksum published next to it.
      *
-     * Releases created before checksums were published have no checksum asset and are
-     * installed as before. When a checksum is published, a mismatch or an unreadable
-     * checksum aborts the update.
+     * The checksum is derived from the package URL itself (`<zip>.sha256`), so verification
+     * does not depend on the cached release lookup. Every release after LAST_UNSIGNED_VERSION
+     * publishes a checksum; for those, a missing, unreadable or mismatching checksum aborts the
+     * update. Older releases, which never had one, install as before. Packages that are not
+     * VisWiz GitHub release assets are left to WordPress.
      */
     public static function verified_download( $reply, $package, $upgrader = null, $hook_extra = array() ) {
-        if ( false !== $reply || ! is_string( $package ) || '' === $package ) {
+        if ( false !== $reply || ! is_string( $package ) || ! preg_match( self::PACKAGE_PATTERN, $package, $match ) ) {
             return $reply;
         }
-        $release = self::latest();
-        if ( ! $release || $package !== $release['package'] || empty( $release['checksum_url'] ) ) {
-            return $reply;
-        }
-        $expected = self::published_checksum( (string) $release['checksum_url'] );
+        $expected = self::published_checksum( $package . '.sha256' );
         if ( ! $expected ) {
+            if ( version_compare( $match[1], self::LAST_UNSIGNED_VERSION, '<=' ) ) {
+                return $reply;
+            }
             return new \WP_Error( 'viswiz_update_checksum_unavailable', __( 'The VisWiz update checksum could not be read. The update was not installed.', 'viswiz' ) );
         }
         if ( ! function_exists( 'download_url' ) ) {

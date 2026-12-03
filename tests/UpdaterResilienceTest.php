@@ -88,7 +88,6 @@ namespace {
             self::$responder = static fn() => self::release( true );
             $release = GitHubUpdater::latest( true );
             self::assertSame( '9.9.9', $release['version'] );
-            self::assertSame( 'https://example.test/viswiz-9.9.9.zip.sha256', $release['checksum_url'] );
         }
 
         public function test_checksum_parsing_accepts_sha256sum_format_only(): void {
@@ -99,37 +98,54 @@ namespace {
             self::assertSame( '', GitHubUpdater::parse_checksum( substr( $hash, 1 ) ) );
         }
 
+        private const PACKAGE = 'https://github.com/lstamellos/viswiz/releases/download/v9.9.9/viswiz-9.9.9.zip';
+
         public function test_download_is_installed_only_when_checksum_matches(): void {
             $checksum = hash( 'sha256', 'zip-bytes' );
-            self::$responder = static fn( $url ) => str_ends_with( $url, '.sha256' )
+            self::$responder = static fn( $url ) => $url === self::PACKAGE . '.sha256'
                 ? array( 'code' => 200, 'body' => $checksum . "  viswiz-9.9.9.zip\n" )
-                : self::release( true );
+                : array( 'code' => 500 );
 
-            $file = GitHubUpdater::verified_download( false, 'https://example.test/viswiz-9.9.9.zip' );
+            $file = GitHubUpdater::verified_download( false, self::PACKAGE );
             self::assertIsString( $file );
             self::assertSame( 'zip-bytes', file_get_contents( $file ) );
             @unlink( $file );
 
             self::$zip = 'tampered-bytes';
-            $error = GitHubUpdater::verified_download( false, 'https://example.test/viswiz-9.9.9.zip' );
+            $error = GitHubUpdater::verified_download( false, self::PACKAGE );
             self::assertInstanceOf( \WP_Error::class, $error );
             self::assertSame( 'viswiz_update_checksum_mismatch', $error->get_error_code() );
         }
 
-        public function test_unreadable_checksum_blocks_the_update(): void {
-            self::$responder = static fn( $url ) => str_ends_with( $url, '.sha256' ) ? array( 'code' => 404 ) : self::release( true );
-            $error = GitHubUpdater::verified_download( false, 'https://example.test/viswiz-9.9.9.zip' );
+        public function test_verification_does_not_depend_on_the_release_lookup(): void {
+            // The release API is rate limited and its failure is cached; the checksum is still enforced.
+            self::$responder = static fn() => array( 'code' => 403 );
+            GitHubUpdater::latest();
+            $checksum = hash( 'sha256', 'zip-bytes' );
+            self::$responder = static fn( $url ) => str_ends_with( $url, '.sha256' ) ? array( 'code' => 200, 'body' => $checksum ) : array( 'code' => 403 );
+            self::$zip = 'tampered-bytes';
+            $error = GitHubUpdater::verified_download( false, self::PACKAGE );
             self::assertInstanceOf( \WP_Error::class, $error );
-            self::assertSame( 'viswiz_update_checksum_unavailable', $error->get_error_code() );
+            self::assertSame( 'viswiz_update_checksum_mismatch', $error->get_error_code() );
         }
 
-        public function test_releases_without_checksum_and_other_packages_are_left_to_wordpress(): void {
-            self::$responder = static fn() => self::release( false );
-            self::assertFalse( GitHubUpdater::verified_download( false, 'https://example.test/viswiz-9.9.9.zip' ) );
-            self::$transients = array();
-            self::$responder  = static fn() => self::release( true );
-            self::assertFalse( GitHubUpdater::verified_download( false, 'https://example.test/other-plugin.zip' ) );
-            self::assertSame( 'already-handled', GitHubUpdater::verified_download( 'already-handled', 'https://example.test/viswiz-9.9.9.zip' ) );
+        public function test_missing_checksum_blocks_releases_that_must_have_one(): void {
+            self::$responder = static fn() => array( 'code' => 404 );
+            $error = GitHubUpdater::verified_download( false, self::PACKAGE );
+            self::assertInstanceOf( \WP_Error::class, $error );
+            self::assertSame( 'viswiz_update_checksum_unavailable', $error->get_error_code() );
+
+            $error = GitHubUpdater::verified_download( false, 'https://github.com/lstamellos/viswiz/releases/download/v2.0.46/viswiz-2.0.46.zip' );
+            self::assertInstanceOf( \WP_Error::class, $error );
+        }
+
+        public function test_pre_checksum_releases_and_other_packages_are_left_to_wordpress(): void {
+            self::$responder = static fn() => array( 'code' => 404 );
+            self::assertFalse( GitHubUpdater::verified_download( false, 'https://github.com/lstamellos/viswiz/releases/download/v2.0.45/viswiz-2.0.45.zip' ) );
+            self::assertFalse( GitHubUpdater::verified_download( false, 'https://downloads.wordpress.org/plugin/other-plugin.zip' ) );
+            self::assertFalse( GitHubUpdater::verified_download( false, 'https://github.com/someone/else/releases/download/v9.9.9/viswiz-9.9.9.zip' ) );
+            self::assertSame( 'already-handled', GitHubUpdater::verified_download( 'already-handled', self::PACKAGE ) );
+            self::assertCount( 0, array_filter( self::$requests, static fn( $url ) => ! str_starts_with( $url, 'https://github.com/lstamellos/viswiz/' ) ) );
         }
     }
 }
