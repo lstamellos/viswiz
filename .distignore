@@ -16,3 +16,6 @@ package-lock.json
 phpunit.xml.dist
 phpunit-output.txt
 composer.lock
+eslint.config.js
+phpstan.neon.dist
+phpcs.xml.dist

@@ -16,7 +16,7 @@ final class GitHubUpdater {
         add_filter( 'plugins_api', array( self::class, 'information' ), 20, 3 );
         add_filter( 'upgrader_pre_download', array( self::class, 'verified_download' ), 10, 4 );
         add_filter( 'upgrader_source_selection', array( self::class, 'normalize_source' ), 10, 4 );
-        add_action( 'upgrader_process_complete', array( self::class, 'clear_cache' ), 10, 2 );
+        add_action( 'upgrader_process_complete', array( self::class, 'clear_cache' ), 10, 0 );
     }
 
     public static function plugin_basename(): string {

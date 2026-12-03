@@ -7,8 +7,8 @@ final class ImportUi {
     }
 
     public static function assets(): void {
-        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-        $dataset_id = isset( $_GET['dataset_id'] ) ? absint( $_GET['dataset_id'] ) : 0;
+        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin page routing for asset loading.
+        $dataset_id = isset( $_GET['dataset_id'] ) ? absint( $_GET['dataset_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin page routing for asset loading.
         if ( 'viswiz-datasets' !== $page || ! $dataset_id || ! current_user_can( 'edit_viswiz_datasets' ) ) {
             return;
         }

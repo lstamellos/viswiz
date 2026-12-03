@@ -91,12 +91,12 @@ final class VisualizationPresets {
     public static function ajax_save(): void {
         self::require_ajax_access();
 
-        $renderer = sanitize_key( (string) wp_unslash( $_POST['renderer'] ?? '' ) );
+        $renderer = sanitize_key( (string) wp_unslash( $_POST['renderer'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_ajax_referer() runs in require_ajax_access(); values are sanitized on this line or by preset_settings().
         if ( ! Registry::renderer_exists( $renderer ) ) {
             wp_send_json_error( array( 'message' => __( 'Select a valid renderer before saving a preset.', 'viswiz' ) ), 400 );
         }
 
-        $name = sanitize_text_field( (string) wp_unslash( $_POST['name'] ?? '' ) );
+        $name = sanitize_text_field( (string) wp_unslash( $_POST['name'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_ajax_referer() runs in require_ajax_access(); values are sanitized on this line or by preset_settings().
         if ( '' === $name ) {
             wp_send_json_error( array( 'message' => __( 'Enter a preset name.', 'viswiz' ) ), 400 );
         }
@@ -110,7 +110,7 @@ final class VisualizationPresets {
             wp_send_json_error( array( 'message' => __( 'Delete an existing preset before saving another one.', 'viswiz' ) ), 409 );
         }
 
-        $settings = self::preset_settings( wp_unslash( $_POST['settings'] ?? '' ), $renderer );
+        $settings = self::preset_settings( wp_unslash( $_POST['settings'] ?? '' ), $renderer ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- check_ajax_referer() runs in require_ajax_access(); values are sanitized on this line or by preset_settings().
         $preset = array(
             'id'       => wp_generate_uuid4(),
             'name'     => $name,
@@ -131,7 +131,7 @@ final class VisualizationPresets {
     public static function ajax_delete(): void {
         self::require_ajax_access();
 
-        $id = sanitize_text_field( (string) wp_unslash( $_POST['preset_id'] ?? '' ) );
+        $id = sanitize_text_field( (string) wp_unslash( $_POST['preset_id'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_ajax_referer() runs in require_ajax_access(); values are sanitized on this line or by preset_settings().
         if ( '' === $id ) {
             wp_send_json_error( array( 'message' => __( 'Select a display preset to delete.', 'viswiz' ) ), 400 );
         }

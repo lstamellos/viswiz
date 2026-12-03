@@ -18,9 +18,6 @@ final class DatasetEditorPage {
 
     public static function replace_dataset_menu(): void {
         $hook = get_plugin_page_hookname( 'viswiz-datasets', 'viswiz' );
-        if ( ! $hook ) {
-            return;
-        }
 
         // add_submenu_page() has already registered Admin::datasets_page() on this hook.
         // Replace that callback in-place rather than registering the same submenu slug twice.
@@ -135,7 +132,7 @@ final class DatasetEditorPage {
                             <?php if ( 0 === $orphan_count ) : ?>
                                 <p class="viswiz-ok"><?php esc_html_e( 'No orphan relation endpoints found.', 'viswiz' ); ?></p>
                             <?php else : ?>
-                                <p class="notice notice-error inline"><?php echo esc_html( sprintf( _n( '%d orphan relation found.', '%d orphan relations found.', $orphan_count, 'viswiz' ), $orphan_count ) ); ?></p>
+                                <p class="notice notice-error inline"><?php echo esc_html( sprintf( /* translators: %d: number of relations */ _n( '%d orphan relation found.', '%d orphan relations found.', $orphan_count, 'viswiz' ), $orphan_count ) ); ?></p>
                             <?php endif; ?>
                             <p class="description"><?php esc_html_e( 'Targeted writes validate node types and relation endpoints. Full graph replacements and imports run canonical graph validation.', 'viswiz' ); ?></p>
                         <?php else : ?>
