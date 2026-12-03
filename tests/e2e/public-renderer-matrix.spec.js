@@ -179,6 +179,28 @@ test('all public renderer modes remain contained and usable in a narrow constrai
     }
   }
 
+  // Non-graph charts expose a text summary linked to the chart image and an on-demand data table.
+  for (const spec of specs.filter((item) => !['flow_diagram', 'org_chart'].includes(item.renderer))) {
+    const container = host.locator(`[data-audit-renderer="${spec.renderer}"]`);
+    const summary = container.locator('.viswiz-summary');
+    await expect(summary).toHaveCount(1);
+    await expect(summary).toContainText(String(spec.data.rows.length));
+    const image = container.locator('[role="img"]').first();
+    if (await image.count()) {
+      await expect(image).toHaveAttribute('aria-describedby', await summary.getAttribute('id'));
+      await expect(image).toHaveAttribute('aria-label', spec.settings.title);
+    }
+    const details = container.locator('details.viswiz-data-table');
+    await expect(details.locator('table')).toHaveCount(0);
+    await details.locator('summary').click();
+    const table = details.locator('table');
+    await expect(table.locator('caption')).toHaveText(spec.settings.title);
+    await expect(table.locator('tbody tr')).toHaveCount(spec.data.rows.length);
+    await expectContained(details, container);
+  }
+  await expect(host.locator('[data-audit-renderer="bar"] .viswiz-summary')).toContainText('Highest:');
+  await expect(host.locator('[data-audit-renderer="flow_diagram"] details.viswiz-data-table')).toHaveCount(0);
+
   await expect(host.locator('[data-audit-renderer="pie"] .viswiz-legend li')).toHaveCount(3);
   await expect(host.locator('[data-audit-renderer="progress"] .viswiz-progress-track').first()).toHaveAttribute('aria-valuenow', '62');
   await expect(host.locator('[data-audit-renderer="progress"] .viswiz-progress-track').first()).toHaveAttribute('aria-valuemax', '100');

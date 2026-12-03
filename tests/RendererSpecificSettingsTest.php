@@ -17,8 +17,8 @@ final class RendererSpecificSettingsTest extends TestCase {
         self::assertStringContainsString( 'renderer_settings', $registry );
         self::assertStringContainsString( 'renderer_setting_defaults', $registry );
         self::assertStringContainsString( "'pie'", $registry );
-        self::assertStringContainsString( "array_merge( \$common, array( 'show_legend' ) )", $registry );
-        self::assertStringContainsString( "array_merge( \$common, array( 'target' ) )", $registry );
+        self::assertStringContainsString( "array_merge( \$chart, array( 'show_legend' ) )", $registry );
+        self::assertStringContainsString( "array_merge( \$chart, array( 'target' ) )", $registry );
         self::assertStringContainsString( "'show_graph_toolbar'", $registry );
         self::assertStringContainsString( "'node_modal_related_heading'", $registry );
     }

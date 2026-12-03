@@ -9,6 +9,7 @@ final class VisualizationPreview {
     private const BOOLEAN_SETTINGS = array(
         'full_screen',
         'show_legend',
+        'show_data_table',
         'show_graph_toolbar',
         'show_graph_search',
         'show_graph_filters',

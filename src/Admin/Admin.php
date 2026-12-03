@@ -192,6 +192,7 @@ final class Admin {
                 <div class="viswiz-checks">
                     <?php self::checkbox( 'viswiz_settings[full_screen]', $settings['full_screen'], __( 'Full-screen control', 'viswiz' ) ); ?>
                     <?php self::checkbox( 'viswiz_settings[show_legend]', $settings['show_legend'], __( 'Legend', 'viswiz' ) ); ?>
+                    <?php self::checkbox( 'viswiz_settings[show_data_table]', $settings['show_data_table'], __( 'Data table for screen readers and keyboard users', 'viswiz' ) ); ?>
                     <?php self::checkbox( 'viswiz_settings[show_graph_toolbar]', $settings['show_graph_toolbar'], __( 'Graph exploration toolbar', 'viswiz' ) ); ?>
                     <?php self::checkbox( 'viswiz_settings[show_graph_search]', $settings['show_graph_search'], __( 'Graph text search', 'viswiz' ) ); ?>
                     <?php self::checkbox( 'viswiz_settings[show_graph_filters]', $settings['show_graph_filters'], __( 'Graph type/relation filters', 'viswiz' ) ); ?>
