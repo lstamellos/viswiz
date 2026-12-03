@@ -18,9 +18,6 @@ final class DatasetEditorPage {
 
     public static function replace_dataset_menu(): void {
         $hook = get_plugin_page_hookname( 'viswiz-datasets', 'viswiz' );
-        if ( ! $hook ) {
-            return;
-        }
 
         // add_submenu_page() has already registered Admin::datasets_page() on this hook.
         // Replace that callback in-place rather than registering the same submenu slug twice.
@@ -135,7 +132,7 @@ final class DatasetEditorPage {
                             <?php if ( 0 === $orphan_count ) : ?>
                                 <p class="viswiz-ok"><?php esc_html_e( 'No orphan relation endpoints found.', 'viswiz' ); ?></p>
                             <?php else : ?>
-                                <p class="notice notice-error inline"><?php echo esc_html( sprintf( _n( '%d orphan relation found.', '%d orphan relations found.', $orphan_count, 'viswiz' ), $orphan_count ) ); ?></p>
+                                <p class="notice notice-error inline"><?php echo esc_html( sprintf( /* translators: %d: number of relations */ _n( '%d orphan relation found.', '%d orphan relations found.', $orphan_count, 'viswiz' ), $orphan_count ) ); ?></p>
                             <?php endif; ?>
                             <p class="description"><?php esc_html_e( 'Targeted writes validate node types and relation endpoints. Full graph replacements and imports run canonical graph validation.', 'viswiz' ); ?></p>
                         <?php else : ?>
@@ -251,17 +248,17 @@ final class DatasetEditorPage {
     private static function woo_fields(): void {
         ?>
         <div class="viswiz-form-grid viswiz-woo-fields">
-            <label><span><?php esc_html_e( 'Metric', 'viswiz' ); ?></span><select data-viswiz-woo="metric"><option value="revenue">Revenue</option><option value="orders">Orders</option><option value="quantity">Items sold</option></select></label>
-            <label><span><?php esc_html_e( 'Group by', 'viswiz' ); ?></span><select data-viswiz-woo="group_by"><option value="total">Total</option><option value="month">Month</option><option value="product">Product</option><option value="status">Status</option></select></label>
-            <label><span><?php esc_html_e( 'Period mode', 'viswiz' ); ?></span><select data-viswiz-woo="period_mode"><option value="relative">Relative</option><option value="fixed">Fixed dates</option></select></label>
+            <label><span><?php esc_html_e( 'Metric', 'viswiz' ); ?></span><select data-viswiz-woo="metric"><?php WooFieldChoices::options( WooFieldChoices::metrics(), 'revenue' ); ?></select></label>
+            <label><span><?php esc_html_e( 'Group by', 'viswiz' ); ?></span><select data-viswiz-woo="group_by"><?php WooFieldChoices::options( WooFieldChoices::group_by(), 'total' ); ?></select></label>
+            <label><span><?php esc_html_e( 'Period mode', 'viswiz' ); ?></span><select data-viswiz-woo="period_mode"><?php WooFieldChoices::options( WooFieldChoices::period_modes(), 'relative' ); ?></select></label>
             <label><span><?php esc_html_e( 'Period value', 'viswiz' ); ?></span><input type="number" min="1" value="12" data-viswiz-woo="period_value"></label>
-            <label><span><?php esc_html_e( 'Period unit', 'viswiz' ); ?></span><select data-viswiz-woo="period_unit"><option>days</option><option>weeks</option><option selected>months</option><option>years</option></select></label>
+            <label><span><?php esc_html_e( 'Period unit', 'viswiz' ); ?></span><select data-viswiz-woo="period_unit"><?php WooFieldChoices::options( WooFieldChoices::period_units(), 'months' ); ?></select></label>
             <label><span><?php esc_html_e( 'Fixed start', 'viswiz' ); ?></span><input type="date" data-viswiz-woo="period_start"></label>
             <label><span><?php esc_html_e( 'Fixed end', 'viswiz' ); ?></span><input type="date" data-viswiz-woo="period_end"></label>
             <label><span><?php esc_html_e( 'Product IDs', 'viswiz' ); ?></span><input data-viswiz-woo="product_ids"></label>
             <label><span><?php esc_html_e( 'Category IDs', 'viswiz' ); ?></span><input data-viswiz-woo="category_ids"></label>
-            <label><span><?php esc_html_e( 'Date basis', 'viswiz' ); ?></span><select data-viswiz-woo="date_basis"><option>created</option><option>paid</option><option>completed</option></select></label>
-            <label><span><?php esc_html_e( 'Revenue basis', 'viswiz' ); ?></span><select data-viswiz-woo="revenue_basis"><option value="gross">Order gross</option><option value="net_items">Items net</option><option value="gross_items">Items + tax</option></select></label>
+            <label><span><?php esc_html_e( 'Date basis', 'viswiz' ); ?></span><select data-viswiz-woo="date_basis"><?php WooFieldChoices::options( WooFieldChoices::date_bases(), 'created' ); ?></select></label>
+            <label><span><?php esc_html_e( 'Revenue basis', 'viswiz' ); ?></span><select data-viswiz-woo="revenue_basis"><?php WooFieldChoices::options( WooFieldChoices::revenue_bases(), 'gross' ); ?></select></label>
         </div>
         <label><input type="checkbox" checked data-viswiz-woo="deduct_refunds"> <?php esc_html_e( 'Deduct refunds', 'viswiz' ); ?></label>
         <?php

@@ -72,7 +72,7 @@ final class DatasetImporter {
         if ( count( $records ) > self::MAX_RECORDS ) {
             return new WP_Error(
                 'viswiz_import_too_large',
-                sprintf( __( 'A single import is limited to %d records.', 'viswiz' ), self::MAX_RECORDS ),
+                sprintf( /* translators: %d: maximum number of records */ __( 'A single import is limited to %d records.', 'viswiz' ), self::MAX_RECORDS ),
                 array( 'status' => 413 )
             );
         }
@@ -113,7 +113,7 @@ final class DatasetImporter {
             $errors = array_merge( $errors, $row_errors );
             $key = (string) ( $mapped['row_key'] ?? '' );
             if ( '' !== $key && isset( $seen_keys[ $key ] ) ) {
-                $errors[] = $this->issue( $index + 2, 'row_key', sprintf( __( 'Duplicate import key “%s”.', 'viswiz' ), $key ) );
+                $errors[] = $this->issue( $index + 2, 'row_key', sprintf( /* translators: %s: import key */ __( 'Duplicate import key “%s”.', 'viswiz' ), $key ) );
             }
             if ( '' !== $key ) {
                 $seen_keys[ $key ] = true;
@@ -135,7 +135,7 @@ final class DatasetImporter {
         if ( 'upsert' === $mode ) {
             foreach ( $existing_by_key as $key => $row ) {
                 if ( null === $row && isset( $seen_keys[ $key ] ) ) {
-                    $errors[] = $this->issue( 0, 'row_key', sprintf( __( 'Existing row key “%s” is not unique, so it cannot be used for upsert.', 'viswiz' ), $key ) );
+                    $errors[] = $this->issue( 0, 'row_key', sprintf( /* translators: %s: existing row key */ __( 'Existing row key “%s” is not unique, so it cannot be used for upsert.', 'viswiz' ), $key ) );
                 }
             }
         }
@@ -177,7 +177,7 @@ final class DatasetImporter {
 
         $removed = 'replace' === $mode ? count( $existing ) : 0;
         if ( $removed > 0 ) {
-            $warnings[] = sprintf( _n( '%d existing row will be replaced.', '%d existing rows will be replaced.', $removed, 'viswiz' ), $removed );
+            $warnings[] = sprintf( /* translators: %d: number of rows */ _n( '%d existing row will be replaced.', '%d existing rows will be replaced.', $removed, 'viswiz' ), $removed );
         }
 
         return array(
@@ -222,7 +222,7 @@ final class DatasetImporter {
             $errors = array_merge( $errors, $row_errors );
             $key = (string) ( $values['external_key'] ?? '' );
             if ( '' !== $key && isset( $seen_keys[ $key ] ) ) {
-                $errors[] = $this->issue( $index + 2, 'external_key', sprintf( __( 'Duplicate external key “%s”.', 'viswiz' ), $key ) );
+                $errors[] = $this->issue( $index + 2, 'external_key', sprintf( /* translators: %s: external key */ __( 'Duplicate external key “%s”.', 'viswiz' ), $key ) );
             }
             if ( '' !== $key ) {
                 $seen_keys[ $key ] = true;
@@ -298,10 +298,10 @@ final class DatasetImporter {
         $warnings = array_merge( $warnings, $graph_issues['warnings'] );
         $removed = 'replace' === $mode ? max( 0, count( $existing_nodes ) - $updated ) : 0;
         if ( $removed > 0 ) {
-            $warnings[] = sprintf( _n( '%d existing node will be removed.', '%d existing nodes will be removed.', $removed, 'viswiz' ), $removed );
+            $warnings[] = sprintf( /* translators: %d: number of nodes */ _n( '%d existing node will be removed.', '%d existing nodes will be removed.', $removed, 'viswiz' ), $removed );
         }
         if ( $removed_relations > 0 ) {
-            $warnings[] = sprintf( _n( '%d relation will be removed because an endpoint is removed.', '%d relations will be removed because an endpoint is removed.', $removed_relations, 'viswiz' ), $removed_relations );
+            $warnings[] = sprintf( /* translators: %d: number of relations */ _n( '%d relation will be removed because an endpoint is removed.', '%d relations will be removed because an endpoint is removed.', $removed_relations, 'viswiz' ), $removed_relations );
         }
 
         return array(
@@ -353,7 +353,7 @@ final class DatasetImporter {
             $errors = array_merge( $errors, $row_errors );
             $key = (string) ( $values['external_key'] ?? '' );
             if ( '' !== $key && isset( $seen_keys[ $key ] ) ) {
-                $errors[] = $this->issue( $index + 2, 'external_key', sprintf( __( 'Duplicate external key “%s”.', 'viswiz' ), $key ) );
+                $errors[] = $this->issue( $index + 2, 'external_key', sprintf( /* translators: %s: external key */ __( 'Duplicate external key “%s”.', 'viswiz' ), $key ) );
             }
             if ( '' !== $key ) {
                 $seen_keys[ $key ] = true;
@@ -409,7 +409,7 @@ final class DatasetImporter {
         $warnings = array_merge( $warnings, $graph_issues['warnings'] );
         $removed = 'replace' === $mode ? max( 0, count( $existing ) - $updated ) : 0;
         if ( $removed > 0 ) {
-            $warnings[] = sprintf( _n( '%d existing relation will be removed.', '%d existing relations will be removed.', $removed, 'viswiz' ), $removed );
+            $warnings[] = sprintf( /* translators: %d: number of relations */ _n( '%d existing relation will be removed.', '%d existing relations will be removed.', $removed, 'viswiz' ), $removed );
         }
 
         return array(
@@ -473,10 +473,10 @@ final class DatasetImporter {
             }
             $out[ $field ] = $parsed;
         }
-        if ( isset( $out['latitude'] ) && null !== $out['latitude'] && ( $out['latitude'] < -90 || $out['latitude'] > 90 ) ) {
+        if ( isset( $out['latitude'] ) && ( $out['latitude'] < -90 || $out['latitude'] > 90 ) ) {
             $errors[] = $this->issue( $source_row, 'latitude', __( 'Latitude must be between -90 and 90.', 'viswiz' ) );
         }
-        if ( isset( $out['longitude'] ) && null !== $out['longitude'] && ( $out['longitude'] < -180 || $out['longitude'] > 180 ) ) {
+        if ( isset( $out['longitude'] ) && ( $out['longitude'] < -180 || $out['longitude'] > 180 ) ) {
             $errors[] = $this->issue( $source_row, 'longitude', __( 'Longitude must be between -180 and 180.', 'viswiz' ) );
         }
         if ( array_key_exists( 'meta', $values ) ) {
@@ -498,7 +498,7 @@ final class DatasetImporter {
         );
         foreach ( $required[ $schema ] ?? array() as $field ) {
             if ( ! array_key_exists( $field, $out ) || '' === $out[ $field ] || null === $out[ $field ] ) {
-                $errors[] = $this->issue( $source_row, $field, sprintf( __( '“%s” is required for this dataset schema.', 'viswiz' ), $field ) );
+                $errors[] = $this->issue( $source_row, $field, sprintf( /* translators: %s: field name */ __( '“%s” is required for this dataset schema.', 'viswiz' ), $field ) );
             }
         }
         return $out;
@@ -523,7 +523,7 @@ final class DatasetImporter {
         if ( array_key_exists( 'node_type', $values ) ) {
             $out['node_type'] = $this->registry_key( $values['node_type'], Registry::node_types() );
             if ( '' === $out['node_type'] ) {
-                $errors[] = $this->issue( $source_row, 'node_type', sprintf( __( 'Unknown node type “%s”.', 'viswiz' ), sanitize_text_field( $values['node_type'] ) ) );
+                $errors[] = $this->issue( $source_row, 'node_type', sprintf( /* translators: %s: node type */ __( 'Unknown node type “%s”.', 'viswiz' ), sanitize_text_field( $values['node_type'] ) ) );
             }
         }
         if ( array_key_exists( 'node_subtype', $values ) ) {
@@ -532,7 +532,7 @@ final class DatasetImporter {
             $subtypes = isset( $node_types[ $type ]['subtypes'] ) ? (array) $node_types[ $type ]['subtypes'] : array();
             $out['node_subtype'] = '' === trim( $values['node_subtype'] ) ? '' : $this->registry_key( $values['node_subtype'], $subtypes, true );
             if ( '' !== trim( $values['node_subtype'] ) && '' === $out['node_subtype'] ) {
-                $errors[] = $this->issue( $source_row, 'node_subtype', sprintf( __( 'Unknown node subtype “%s” for this type.', 'viswiz' ), sanitize_text_field( $values['node_subtype'] ) ) );
+                $errors[] = $this->issue( $source_row, 'node_subtype', sprintf( /* translators: %s: node subtype */ __( 'Unknown node subtype “%s” for this type.', 'viswiz' ), sanitize_text_field( $values['node_subtype'] ) ) );
             }
         }
         if ( array_key_exists( 'main_image_id', $values ) ) {
@@ -576,7 +576,7 @@ final class DatasetImporter {
             }
             $key = $this->normalize_reference( $values[ $field ] );
             if ( ! isset( $node_index[ $key ] ) || ! is_array( $node_index[ $key ] ) ) {
-                $errors[] = $this->issue( $source_row, $field, sprintf( __( 'No unique node matches “%s”.', 'viswiz' ), sanitize_text_field( $values[ $field ] ) ) );
+                $errors[] = $this->issue( $source_row, $field, sprintf( /* translators: %s: node reference from the import file */ __( 'No unique node matches “%s”.', 'viswiz' ), sanitize_text_field( $values[ $field ] ) ) );
                 continue;
             }
             $out[ 'from_key' === $field ? 'from_node_uuid' : 'to_node_uuid' ] = (string) $node_index[ $key ]['uuid'];
@@ -584,7 +584,7 @@ final class DatasetImporter {
         if ( array_key_exists( 'relation_type', $values ) ) {
             $out['relation_type'] = '' === trim( $values['relation_type'] ) ? '' : $this->registry_key( $values['relation_type'], Registry::relation_types() );
             if ( '' !== trim( $values['relation_type'] ) && '' === $out['relation_type'] ) {
-                $errors[] = $this->issue( $source_row, 'relation_type', sprintf( __( 'Unknown relation type “%s”.', 'viswiz' ), sanitize_text_field( $values['relation_type'] ) ) );
+                $errors[] = $this->issue( $source_row, 'relation_type', sprintf( /* translators: %s: relation type */ __( 'Unknown relation type “%s”.', 'viswiz' ), sanitize_text_field( $values['relation_type'] ) ) );
             }
         }
         foreach ( array( 'label', 'inverse_label' ) as $field ) {

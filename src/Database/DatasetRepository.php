@@ -29,13 +29,13 @@ final class DatasetRepository {
             return;
         }
         $table = Support::table( 'dataset_revisions' );
-        $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE dataset_id=%d AND revision<%d", $dataset_id, $oldest_kept ) );
+        $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE dataset_id=%d AND revision<%d", $dataset_id, $oldest_kept ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
     }
 
     public function get( int $dataset_id ): ?array {
         global $wpdb;
         $table = Support::table( 'datasets' );
-        $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $dataset_id ), ARRAY_A );
+        $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         if ( ! is_array( $row ) ) {
             return null;
         }
@@ -241,7 +241,7 @@ final class DatasetRepository {
         global $wpdb;
         foreach ( array( 'rows', 'nodes', 'edges' ) as $suffix ) {
             $table = Support::table( $suffix );
-            if ( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE dataset_id=%d", $dataset_id ) ) > 0 ) {
+            if ( (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE dataset_id=%d", $dataset_id ) ) > 0 ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
                 return true;
             }
         }
@@ -265,21 +265,21 @@ final class DatasetRepository {
     public function get_rows( int $dataset_id ): array {
         global $wpdb;
         $table = Support::table( 'rows' );
-        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A );
+        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         return array_map( array( $this, 'normalize_row_from_db' ), $rows ?: array() );
     }
 
     public function get_nodes( int $dataset_id ): array {
         global $wpdb;
         $table = Support::table( 'nodes' );
-        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A );
+        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         return array_map( array( $this, 'normalize_node_from_db' ), $rows ?: array() );
     }
 
     public function get_edges( int $dataset_id ): array {
         global $wpdb;
         $table = Support::table( 'edges' );
-        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A );
+        $rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE dataset_id=%d ORDER BY sort_order ASC,id ASC", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         return array_map( array( $this, 'normalize_edge_from_db' ), $rows ?: array() );
     }
 
@@ -405,8 +405,8 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
         }
         $table = Support::table( 'nodes' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node['uuid'] ) );
-        $dupe  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND slug=%s AND uuid<>%s", $dataset_id, $node['slug'], $node['uuid'] ) );
+        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+        $dupe  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND slug=%s AND uuid<>%s", $dataset_id, $node['slug'], $node['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         if ( $dupe ) {
             $wpdb->query( 'ROLLBACK' );
             return new WP_Error( 'viswiz_duplicate_node_slug', __( 'Another node already uses this slug.', 'viswiz' ), array( 'status' => 409 ) );
@@ -417,7 +417,7 @@ final class DatasetRepository {
             unset( $data['created_at'] );
             $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
         } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
+            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             $ok                 = $wpdb->insert( $table, $data );
         }
         if ( false === $ok ) {
@@ -456,7 +456,7 @@ final class DatasetRepository {
         }
         $nodes = Support::table( 'nodes' );
         $edges = Support::table( 'edges' );
-        $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $uuid ) );
+        $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $uuid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         if ( ! $exists ) {
             $wpdb->query( 'ROLLBACK' );
             return new WP_Error( 'viswiz_node_not_found', __( 'Node not found.', 'viswiz' ), array( 'status' => 404 ) );
@@ -512,7 +512,7 @@ final class DatasetRepository {
 
         $nodes = Support::table( 'nodes' );
         foreach ( array( $edge['from_node_uuid'], $edge['to_node_uuid'] ) as $node_uuid ) {
-            $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node_uuid ) );
+            $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node_uuid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             if ( ! $exists ) {
                 $wpdb->query( 'ROLLBACK' );
                 return new WP_Error( 'viswiz_relation_endpoint_missing', __( 'A relation endpoint does not exist in this dataset.', 'viswiz' ), array( 'status' => 422 ) );
@@ -520,14 +520,14 @@ final class DatasetRepository {
         }
 
         $table = Support::table( 'edges' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $edge['uuid'] ) );
+        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $edge['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         $now   = current_time( 'mysql' );
         $data  = $this->edge_db_data( $dataset_id, $edge, $now );
         if ( $id ) {
             unset( $data['created_at'] );
             $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
         } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
+            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             $ok                 = $wpdb->insert( $table, $data );
         }
         if ( false === $ok ) {
@@ -609,14 +609,14 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_row_dataset_required', __( 'A non-graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
         }
         $table = Support::table( 'rows' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $row['uuid'] ) );
+        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $row['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         $now   = current_time( 'mysql' );
         $data  = $this->row_db_data( $dataset_id, $row, $now );
         if ( $id ) {
             unset( $data['created_at'] );
             $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
         } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
+            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             $ok                 = $wpdb->insert( $table, $data );
         }
         if ( false === $ok ) {
@@ -747,7 +747,7 @@ final class DatasetRepository {
         $table = Support::table( 'dataset_revisions' );
         $limit = min( 100, max( 1, $limit ) );
         return $wpdb->get_results(
-            $wpdb->prepare( "SELECT id,dataset_id,revision,actor_user_id,note,created_at FROM {$table} WHERE dataset_id=%d ORDER BY revision DESC LIMIT %d", $dataset_id, $limit ),
+            $wpdb->prepare( "SELECT id,dataset_id,revision,actor_user_id,note,created_at FROM {$table} WHERE dataset_id=%d ORDER BY revision DESC LIMIT %d", $dataset_id, $limit ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
             ARRAY_A
         ) ?: array();
     }
@@ -755,7 +755,7 @@ final class DatasetRepository {
     public function restore_revision( int $dataset_id, int $revision, ?int $expected_revision = null ) {
         global $wpdb;
         $table    = Support::table( 'dataset_revisions' );
-        $snapshot = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM {$table} WHERE dataset_id=%d AND revision=%d", $dataset_id, $revision ) );
+        $snapshot = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM {$table} WHERE dataset_id=%d AND revision=%d", $dataset_id, $revision ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         if ( ! is_string( $snapshot ) || '' === $snapshot ) {
             return new WP_Error( 'viswiz_revision_not_found', __( 'Dataset revision not found.', 'viswiz' ), array( 'status' => 404 ) );
         }
@@ -782,7 +782,7 @@ final class DatasetRepository {
     private function lock_dataset( int $dataset_id ) {
         global $wpdb;
         $table = Support::table( 'datasets' );
-        $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id=%d FOR UPDATE", $dataset_id ), ARRAY_A );
+        $row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id=%d FOR UPDATE", $dataset_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         return is_array( $row ) ? $row : new WP_Error( 'viswiz_dataset_not_found', __( 'Dataset not found.', 'viswiz' ), array( 'status' => 404 ) );
     }
 

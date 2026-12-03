@@ -57,7 +57,7 @@
     if (spec?.meta?.currency) {
       try {
         return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'currency', currency: spec.meta.currency }).format(number);
-      } catch (_) {}
+      } catch (_) { /* Unknown currency code: fall back to plain number formatting below. */ }
     }
     return new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumFractionDigits: 2 }).format(number);
   }

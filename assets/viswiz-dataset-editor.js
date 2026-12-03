@@ -105,11 +105,6 @@
     return Number.isFinite(number) ? number : null;
   }
 
-  function sentenceCase(value) {
-    const text = String(value || __('row', 'viswiz'));
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
   function schemaEditor(state) {
     const editor = cfg.schemas?.[state.schema]?.editor;
     if (editor && Array.isArray(editor.fields) && editor.fields.length) return editor;
@@ -391,7 +386,7 @@
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const fd = new FormData(form);
-      let meta = {};
+      let meta;
       try { meta = JSON.parse(fd.get('meta_advanced') || '{}'); } catch (_) { notice(modal.body, __('Additional metadata JSON is invalid.', 'viswiz'), 'error'); return; }
       if (!meta || Array.isArray(meta) || typeof meta !== 'object') {
         notice(modal.body, __('Additional metadata must be a JSON object.', 'viswiz'), 'error');
@@ -671,7 +666,7 @@
       event.preventDefault();
       trackedNodeErrorFields.forEach((name) => clearFieldError(form, name));
       const fd = new FormData(form);
-      let meta = {};
+      let meta;
       try { meta = JSON.parse(fd.get('meta') || '{}'); } catch (_) { notice(modal.body, __('Metadata JSON is invalid.', 'viswiz'), 'error'); return; }
       const data = {
         uuid: current.uuid,
@@ -899,7 +894,7 @@
         notice(modal.body, __('Choose both relation endpoints.', 'viswiz'), 'error');
         return;
       }
-      let meta = {};
+      let meta;
       try { meta = JSON.parse(fd.get('meta') || '{}'); } catch (_) { notice(modal.body, __('Metadata JSON is invalid.', 'viswiz'), 'error'); return; }
       const data = {
         uuid: current.uuid,
