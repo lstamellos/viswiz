@@ -77,6 +77,9 @@ jobs:
             --exclude 'playwright.config.js' \
             --exclude 'package.json' \
             --exclude 'package-lock.json' \
+            --exclude 'eslint.config.js' \
+            --exclude 'phpstan.neon.dist' \
+            --exclude 'phpcs.xml.dist' \
             --exclude '.phpunit.cache' \
             --exclude 'phpunit.xml.dist' \
             --exclude 'composer.lock' \

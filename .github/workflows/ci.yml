@@ -56,6 +56,39 @@ jobs:
         shell: bash
         run: git diff --check ${{ github.event_name == 'pull_request' && format('{0}...HEAD', github.event.pull_request.base.sha) || 'HEAD^ HEAD' }}
 
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install PHP tools
+        run: composer install --no-interaction --prefer-dist
+
+      - name: PHPStan
+        run: composer phpstan -- --error-format=table
+
+      - name: PHPCS (WordPress security sniffs)
+        run: composer phpcs -- --report=full
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: ESLint
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint:js
+
   wordpress-minimum-smoke:
     name: WordPress 6.5 + PHP 8.1 minimum smoke
     runs-on: ubuntu-latest
@@ -136,6 +169,12 @@ jobs:
 
       - name: Run integration smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-smoke.php" --path=/tmp/wordpress --allow-root
+
+      - name: WordPress Plugin Check (security, performance, accessibility)
+        run: |
+          wp plugin install plugin-check --activate --path=/tmp/wordpress --allow-root
+          wp plugin check viswiz --categories=security,performance,accessibility --exclude-directories=tests,vendor,node_modules,docs --format=table --path=/tmp/wordpress --allow-root | tee /tmp/plugin-check.txt
+          if grep -q 'ERROR' /tmp/plugin-check.txt; then echo 'Plugin Check reported errors.'; exit 1; fi
 
       - name: Benchmark admin collection scale
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-admin-performance.php" --path=/tmp/wordpress --allow-root
