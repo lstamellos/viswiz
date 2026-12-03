@@ -102,6 +102,22 @@ wp_delete_attachment( $attachment_id, true );
 $duplicate = $repo->duplicate( $id );
 viswiz_smoke_assert( ! is_wp_error( $duplicate ) && 2 === count( $repo->get_nodes( (int) $duplicate ) ), 'Dataset duplication failed.' );
 
+// Extension hooks: payload, validator and container markup can be extended without patching.
+$note_filter = static function ( array $payload ): array { $payload['meta']['smoke_note'] = 'extended'; return $payload; };
+$etag_filter = static function ( array $parts ): array { $parts[] = 'smoke-extension'; return $parts; };
+$html_filter = static fn( string $html, int $id ): string => '<div class="smoke-frame" data-id="' . $id . '">' . $html . '</div>';
+$plain_etag  = Frontend::payload_etag( $post_id );
+add_filter( 'viswiz_public_payload', $note_filter );
+add_filter( 'viswiz_payload_etag_parts', $etag_filter );
+add_filter( 'viswiz_visualization_html', $html_filter, 10, 2 );
+viswiz_smoke_assert( 'extended' === ( Frontend::get_payload( $post_id )['meta']['smoke_note'] ?? '' ), 'viswiz_public_payload filter was not applied.' );
+viswiz_smoke_assert( $plain_etag !== Frontend::payload_etag( $post_id ), 'viswiz_payload_etag_parts filter did not change the validator.' );
+viswiz_smoke_assert( str_starts_with( Frontend::render_visualization( $post_id ), '<div class="smoke-frame" data-id="' . $post_id . '">' ), 'viswiz_visualization_html filter was not applied.' );
+remove_filter( 'viswiz_public_payload', $note_filter );
+remove_filter( 'viswiz_payload_etag_parts', $etag_filter );
+remove_filter( 'viswiz_visualization_html', $html_filter, 10 );
+viswiz_smoke_assert( $plain_etag === Frontend::payload_etag( $post_id ), 'Removing the ETag filter did not restore the validator.' );
+
 $editor = wp_create_user( 'viswiz-ci-editor', wp_generate_password(), 'viswiz-ci-editor@example.invalid' );
 $user = get_user_by( 'id', $editor ); $user->set_role( 'editor' ); wp_set_current_user( $editor );
 $schemaAttempt = Registry::update_node_types( Registry::default_node_types() );

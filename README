@@ -159,5 +159,6 @@ Documentation
 
 - `docs/PROJECT_REFERENCE.md` — authoritative upstream documentation and project engineering baseline
 - `docs/USABILITY_BACKLOG.md` — current stabilization and usability priorities
+- `docs/EXTENDING.md` — supported filters and JavaScript API for extensions (custom renderers, payload and markup hooks)
 
 Full user and developer documentation will be written after the editor, import workflow and front-end interaction model have stabilized.
