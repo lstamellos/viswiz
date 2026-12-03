@@ -153,21 +153,24 @@ final class Registry {
             )
         );
 
+        // Non-graph charts offer an accessible data table; graphs have their own accessible node list.
+        $chart = array_merge( $common, array( 'show_data_table' ) );
+
         return array(
-            'pie'          => array( 'label' => 'Pie', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => array_merge( $common, array( 'show_legend' ) ) ),
-            'bar'          => array( 'label' => 'Bar', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $common ),
-            'column'       => array( 'label' => 'Column', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $common ),
-            'line'         => array( 'label' => 'Line', 'schemas' => array( 'time_series', 'categorical' ), 'woo_live' => true, 'settings' => $common ),
-            'area'         => array( 'label' => 'Area', 'schemas' => array( 'time_series', 'categorical' ), 'woo_live' => true, 'settings' => $common ),
-            'scatter'      => array( 'label' => 'Scatter', 'schemas' => array( 'xy' ), 'woo_live' => false, 'settings' => $common ),
-            'progress'     => array( 'label' => 'Progress', 'schemas' => array( 'progress', 'categorical' ), 'woo_live' => true, 'settings' => array_merge( $common, array( 'target' ) ) ),
-            'counter'      => array( 'label' => 'Counter', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $common ),
-            'timeline'     => array( 'label' => 'Timeline', 'schemas' => array( 'time_series' ), 'woo_live' => true, 'settings' => $common ),
-            'map'          => array( 'label' => 'Map', 'schemas' => array( 'geo' ), 'woo_live' => false, 'settings' => $common ),
+            'pie'          => array( 'label' => 'Pie', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => array_merge( $chart, array( 'show_legend' ) ) ),
+            'bar'          => array( 'label' => 'Bar', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $chart ),
+            'column'       => array( 'label' => 'Column', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $chart ),
+            'line'         => array( 'label' => 'Line', 'schemas' => array( 'time_series', 'categorical' ), 'woo_live' => true, 'settings' => $chart ),
+            'area'         => array( 'label' => 'Area', 'schemas' => array( 'time_series', 'categorical' ), 'woo_live' => true, 'settings' => $chart ),
+            'scatter'      => array( 'label' => 'Scatter', 'schemas' => array( 'xy' ), 'woo_live' => false, 'settings' => $chart ),
+            'progress'     => array( 'label' => 'Progress', 'schemas' => array( 'progress', 'categorical' ), 'woo_live' => true, 'settings' => array_merge( $chart, array( 'target' ) ) ),
+            'counter'      => array( 'label' => 'Counter', 'schemas' => array( 'categorical' ), 'woo_live' => true, 'settings' => $chart ),
+            'timeline'     => array( 'label' => 'Timeline', 'schemas' => array( 'time_series' ), 'woo_live' => true, 'settings' => $chart ),
+            'map'          => array( 'label' => 'Map', 'schemas' => array( 'geo' ), 'woo_live' => false, 'settings' => $chart ),
             'graph'        => array( 'label' => 'Graph', 'schemas' => array( 'graph' ), 'woo_live' => false, 'settings' => $graph ),
             'flow_diagram' => array( 'label' => 'Flow diagram', 'schemas' => array( 'graph' ), 'woo_live' => false, 'settings' => $graph ),
             'org_chart'    => array( 'label' => 'Org chart', 'schemas' => array( 'graph' ), 'woo_live' => false, 'settings' => $graph ),
-            'diagram'      => array( 'label' => 'Diagram', 'schemas' => array( 'diagram' ), 'woo_live' => false, 'settings' => $common ),
+            'diagram'      => array( 'label' => 'Diagram', 'schemas' => array( 'diagram' ), 'woo_live' => false, 'settings' => $chart ),
         );
     }
 
@@ -207,6 +210,7 @@ final class Registry {
             'background_color'      => '#ffffff',
             'full_screen'           => true,
             'show_legend'           => $enabled( 'show_legend' ),
+            'show_data_table'       => $enabled( 'show_data_table' ),
             'show_graph_toolbar'    => $enabled( 'show_graph_toolbar' ),
             'show_graph_search'     => $enabled( 'show_graph_search' ),
             'show_graph_filters'    => $enabled( 'show_graph_filters' ),

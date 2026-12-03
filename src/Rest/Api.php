@@ -246,32 +246,32 @@ final class Api {
         if ( is_wp_error( $row ) ) {
             return $row;
         }
-        return self::respond( $repo->save_row( $id, $row, self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->save_row( $id, $row, self::revision( $request ) ) ), $id, 'rows' );
     }
 
     public static function delete_row( WP_REST_Request $request ) {
         $repo = new DatasetRepository();
-        return self::respond( $repo->delete_row( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->delete_row( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) ), absint( $request['id'] ), 'rows' );
     }
 
     public static function save_node( WP_REST_Request $request ) {
         $repo = new DatasetRepository();
-        return self::respond( $repo->save_node( absint( $request['id'] ), (array) $request->get_param( 'node' ), self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->save_node( absint( $request['id'] ), (array) $request->get_param( 'node' ), self::revision( $request ) ) ), absint( $request['id'] ), 'nodes' );
     }
 
     public static function delete_node( WP_REST_Request $request ) {
         $repo = new DatasetRepository();
-        return self::respond( $repo->delete_node( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->delete_node( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) ), absint( $request['id'] ), 'nodes' );
     }
 
     public static function save_relation( WP_REST_Request $request ) {
         $repo = new DatasetRepository();
-        return self::respond( $repo->save_edge( absint( $request['id'] ), (array) $request->get_param( 'relation' ), self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->save_edge( absint( $request['id'] ), (array) $request->get_param( 'relation' ), self::revision( $request ) ) ), absint( $request['id'] ), 'relations' );
     }
 
     public static function delete_relation( WP_REST_Request $request ) {
         $repo = new DatasetRepository();
-        return self::respond( $repo->delete_edge( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) );
+        return self::deprecated( self::respond( $repo->delete_edge( absint( $request['id'] ), sanitize_text_field( (string) $request['uuid'] ), self::revision( $request ) ) ), absint( $request['id'] ), 'relations' );
     }
 
     public static function revisions( WP_REST_Request $request ) {
@@ -319,6 +319,24 @@ final class Api {
     private static function revision( WP_REST_Request $request ): ?int {
         $revision = $request->get_param( 'expected_revision' );
         return null === $revision || '' === $revision ? null : absint( $revision );
+    }
+
+    /**
+     * Mark a response from a legacy targeted-write route as deprecated.
+     *
+     * These routes predate the dataset editor's `/datasets/{id}/editor/{collection}` routes,
+     * which the admin UI uses. They keep working, and announce their successor so external
+     * integrations can migrate before the routes are removed in a future major version.
+     *
+     * @param \WP_REST_Response|WP_Error $response
+     * @return \WP_REST_Response|WP_Error
+     */
+    private static function deprecated( $response, int $dataset_id, string $collection ) {
+        if ( $response instanceof \WP_REST_Response ) {
+            $response->header( 'Deprecation', 'true' );
+            $response->header( 'Link', '<' . esc_url_raw( rest_url( 'viswiz/v2/datasets/' . $dataset_id . '/editor/' . $collection ) ) . '>; rel="successor-version"' );
+        }
+        return $response;
     }
 
     private static function respond( $result ) {

@@ -45,7 +45,8 @@ final class Frontend {
         wp_register_script(
             'viswiz-block-editor',
             VISWIZ_URL . 'assets/viswiz-block.js',
-            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n' ),
+            // The editor preview renders with the public runtime, so it depends on it directly.
+            array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-api-fetch', 'wp-i18n', 'viswiz-frontend', 'viswiz-graph-runtime' ),
             VISWIZ_VERSION,
             true
         );
@@ -54,6 +55,8 @@ final class Frontend {
             VISWIZ_DIR . 'blocks/visualization',
             array(
                 'editor_script'   => 'viswiz-block-editor',
+                // Loaded inside the (possibly iframed) editor canvas so the preview matches the site.
+                'editor_style'    => 'viswiz-frontend',
                 'render_callback' => array( self::class, 'render_block' ),
             )
         );
@@ -90,10 +93,11 @@ final class Frontend {
         self::enqueue_assets();
         $endpoint = rest_url( 'viswiz/v2/visualizations/' . $post_id );
         $html     = sprintf(
-            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div></div>',
+            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div>%4$s</div>',
             $post_id,
             esc_url( $endpoint ),
-            esc_html__( 'Loading visualization…', 'viswiz' )
+            esc_html__( 'Loading visualization…', 'viswiz' ),
+            StaticFallback::render( $post_id ) // Escaped while it is built.
         );
 
         /**
@@ -368,6 +372,7 @@ final class Frontend {
             'background_color'      => Support::sanitize_color( $raw['background_color'] ?? '', $defaults['background_color'] ),
             'full_screen'           => isset( $raw['full_screen'] ) ? Support::bool( $raw['full_screen'] ) : (bool) $defaults['full_screen'],
             'show_legend'           => isset( $raw['show_legend'] ) ? Support::bool( $raw['show_legend'] ) : (bool) $defaults['show_legend'],
+            'show_data_table'       => isset( $raw['show_data_table'] ) ? Support::bool( $raw['show_data_table'] ) : (bool) $defaults['show_data_table'],
             'show_graph_toolbar'    => isset( $raw['show_graph_toolbar'] ) ? Support::bool( $raw['show_graph_toolbar'] ) : (bool) $defaults['show_graph_toolbar'],
             'show_graph_search'     => isset( $raw['show_graph_search'] ) ? Support::bool( $raw['show_graph_search'] ) : (bool) $defaults['show_graph_search'],
             'show_graph_filters'    => isset( $raw['show_graph_filters'] ) ? Support::bool( $raw['show_graph_filters'] ) : (bool) $defaults['show_graph_filters'],

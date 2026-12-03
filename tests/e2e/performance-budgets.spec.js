@@ -41,6 +41,12 @@ test('record representative VisWiz rendering and interaction scale', async ({ pa
       }));
       await measure('rows/line', n, { id: 'perf-row', renderer: 'line', schema: 'time_series', settings: { full_screen: false }, data: { rows } });
     }
+    for (const n of [1000, 50000]) {
+      const rows = Array.from({ length: n }, (_, i) => ({
+        uuid: String(i), label: `Point ${i}`, x_numeric: i % 997, y_value: (i * 7919) % 1000,
+      }));
+      await measure('rows/scatter', n, { id: 'perf-scatter', renderer: 'scatter', schema: 'time_series', settings: { full_screen: false }, data: { rows } });
+    }
     for (const n of [100, 500, 1000, 5000]) {
       const nodes = Array.from({ length: n }, (_, i) => ({
         uuid: `node-${i}`, slug: `node-${i}`, title: `Graph node ${i}`,
@@ -67,10 +73,26 @@ test('record representative VisWiz rendering and interaction scale', async ({ pa
   });
 
   console.log('VISWIZ_PERFORMANCE_RESULTS=' + JSON.stringify(measurements));
-  expect(measurements).toHaveLength(7);
+  expect(measurements).toHaveLength(9);
   for (const result of measurements) {
     expect(Number.isFinite(result.renderMs)).toBe(true);
     expect(result.renderMs).toBeGreaterThanOrEqual(0);
     expect(result.elements).toBeGreaterThan(0);
   }
+
+  // Regression guards: large inputs must stay bounded (downsampled paths, canvas
+  // fallback, graph level of detail). The DOM and output limits are deterministic;
+  // the time limits are the documented soft budgets with headroom for CI variance.
+  const find = (label, n) => measurements.find((r) => r.label === label && r.n === n);
+  for (const n of [10000, 50000]) {
+    expect(find('rows/line', n).elements, `line ${n} DOM elements`).toBeLessThanOrEqual(3500);
+    expect(find('rows/line', n).domBytes, `line ${n} output bytes`).toBeLessThanOrEqual(500_000);
+  }
+  expect(find('rows/scatter', 50000).elements, 'scatter 50k DOM elements').toBeLessThanOrEqual(20);
+  expect(find('graph', 5000).elements, 'graph 5k DOM elements').toBeLessThanOrEqual(40_000);
+  expect(find('graph', 5000).domBytes, 'graph 5k output bytes').toBeLessThanOrEqual(6_000_000);
+  expect(find('rows/line', 50000).renderMs, 'line 50k render').toBeLessThanOrEqual(5000);
+  expect(find('rows/scatter', 50000).renderMs, 'scatter 50k render').toBeLessThanOrEqual(5000);
+  expect(find('graph', 5000).renderMs, 'graph 5k render').toBeLessThanOrEqual(5000);
+  expect(find('graph', 5000).interactionMs, 'graph 5k search').toBeLessThanOrEqual(1200);
 });

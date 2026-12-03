@@ -172,6 +172,9 @@ jobs:
       - name: Run integration smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-smoke.php" --path=/tmp/wordpress --allow-root
 
+      - name: REST permission matrix (route × role)
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-rest-matrix.php" --path=/tmp/wordpress --allow-root
+
       - name: Translation template builds
         run: |
           wp i18n make-pot "$GITHUB_WORKSPACE" /tmp/viswiz.pot --slug=viswiz --domain=viswiz --exclude=vendor,tests,node_modules --allow-root
