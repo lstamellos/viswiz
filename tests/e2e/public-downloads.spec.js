@@ -27,7 +27,7 @@ test('opt-in downloads export safe CSV and chart images', async ({ page }) => {
 
   const [csv] = await Promise.all([page.waitForEvent('download'), bar.getByRole('button', { name: 'Download data as CSV' }).click()]);
   expect(csv.suggestedFilename()).toBe('quarterly-sales.csv');
-  const text = fs.readFileSync(await csv.path(), 'utf8').replace(/^﻿/, '');
+  const text = fs.readFileSync(await csv.path(), 'utf8').replace(/^\ufeff/, '');
   expect(text).toBe([
     'Label,Value',
     '"Sales, ""north""",62',
