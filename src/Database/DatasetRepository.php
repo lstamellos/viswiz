@@ -146,7 +146,6 @@ final class DatasetRepository {
     }
 
     public function create( array $data ) {
-        global $wpdb;
         $table       = Support::table( 'datasets' );
         $schema_type = sanitize_key( (string) ( $data['schema_type'] ?? 'categorical' ) );
         if ( ! Registry::schema_exists( $schema_type ) ) {
@@ -158,83 +157,82 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_missing_name', __( 'Dataset name is required.', 'viswiz' ), array( 'status' => 400 ) );
         }
 
-        $wpdb->query( 'START TRANSACTION' );
-        $now = current_time( 'mysql' );
-        $ok  = $wpdb->insert(
-            $table,
-            array(
-                'uuid'        => Support::uuid( (string) ( $data['uuid'] ?? '' ) ),
-                'name'        => $name,
-                'description' => sanitize_textarea_field( (string) ( $data['description'] ?? '' ) ),
-                'schema_type' => $schema_type,
-                'source_type' => $source_type ?: 'manual',
-                'revision'    => 1,
-                'settings'    => Support::json( Support::sanitize_meta( $data['settings'] ?? array() ) ),
-                'created_by'  => get_current_user_id(),
-                'created_at'  => $now,
-                'updated_at'  => $now,
-            ),
-            array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s' )
+        $result = $this->transaction(
+            function () use ( $table, $data, $name, $schema_type, $source_type ) {
+                global $wpdb;
+                $now = current_time( 'mysql' );
+                $ok  = $wpdb->insert(
+                    $table,
+                    array(
+                        'uuid'        => Support::uuid( (string) ( $data['uuid'] ?? '' ) ),
+                        'name'        => $name,
+                        'description' => sanitize_textarea_field( (string) ( $data['description'] ?? '' ) ),
+                        'schema_type' => $schema_type,
+                        'source_type' => $source_type ?: 'manual',
+                        'revision'    => 1,
+                        'settings'    => Support::json( Support::sanitize_meta( $data['settings'] ?? array() ) ),
+                        'created_by'  => get_current_user_id(),
+                        'created_at'  => $now,
+                        'updated_at'  => $now,
+                    ),
+                    array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%d', '%s', '%s' )
+                );
+                if ( false === $ok ) {
+                    return new WP_Error( 'viswiz_dataset_create_failed', __( 'Could not create dataset.', 'viswiz' ), array( 'status' => 500 ) );
+                }
+                $dataset_id     = (int) $wpdb->insert_id;
+                $initial_payload = 'graph' === $schema_type ? array( 'nodes' => array(), 'relations' => array() ) : array( 'rows' => array() );
+                if ( ! $this->store_revision( $dataset_id, 1, $initial_payload, 'Dataset created' ) ) {
+                    return $this->db_error();
+                }
+                return $dataset_id;
+            }
         );
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_dataset_create_failed', __( 'Could not create dataset.', 'viswiz' ), array( 'status' => 500 ) );
-        }
-        $dataset_id     = (int) $wpdb->insert_id;
-        $initial_payload = 'graph' === $schema_type ? array( 'nodes' => array(), 'relations' => array() ) : array( 'rows' => array() );
-        if ( ! $this->store_revision( $dataset_id, 1, $initial_payload, 'Dataset created' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $dataset_id;
+        return $result;
     }
 
     public function update_metadata( int $dataset_id, array $data, ?int $expected_revision = null ) {
-        global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $dataset = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $dataset ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $dataset;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $dataset['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $dataset );
-        }
+        $result = $this->transaction(
+            function () use ( $dataset_id, $data, $expected_revision ) {
+                global $wpdb;
+                $dataset = $this->lock_dataset( $dataset_id );
+                if ( is_wp_error( $dataset ) ) {
+                    return $dataset;
+                }
+                if ( null !== $expected_revision && $expected_revision !== (int) $dataset['revision'] ) {
+                    return $this->conflict_error( $dataset );
+                }
 
-        $schema = sanitize_key( (string) ( $data['schema_type'] ?? $dataset['schema_type'] ) );
-        if ( $schema !== $dataset['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_schema_locked', __( 'Dataset schema is immutable after creation. Duplicate the dataset to use another schema.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        if ( ! Registry::schema_exists( $schema ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_invalid_schema', __( 'Unsupported dataset schema.', 'viswiz' ), array( 'status' => 400 ) );
-        }
+                $schema = sanitize_key( (string) ( $data['schema_type'] ?? $dataset['schema_type'] ) );
+                if ( $schema !== $dataset['schema_type'] ) {
+                    return new WP_Error( 'viswiz_schema_locked', __( 'Dataset schema is immutable after creation. Duplicate the dataset to use another schema.', 'viswiz' ), array( 'status' => 409 ) );
+                }
+                if ( ! Registry::schema_exists( $schema ) ) {
+                    return new WP_Error( 'viswiz_invalid_schema', __( 'Unsupported dataset schema.', 'viswiz' ), array( 'status' => 400 ) );
+                }
 
-        $table = Support::table( 'datasets' );
-        $ok    = $wpdb->update(
-            $table,
-            array(
-                'name'        => sanitize_text_field( (string) ( $data['name'] ?? $dataset['name'] ) ),
-                'description' => sanitize_textarea_field( (string) ( $data['description'] ?? $dataset['description'] ) ),
-                'schema_type' => $schema,
-                'source_type' => sanitize_key( (string) ( $data['source_type'] ?? $dataset['source_type'] ) ),
-                'settings'    => Support::json( Support::sanitize_meta( $data['settings'] ?? Support::json_decode_array( $dataset['settings'] ?? '' ) ) ),
-                'updated_at'  => current_time( 'mysql' ),
-            ),
-            array( 'id' => $dataset_id ),
-            array( '%s', '%s', '%s', '%s', '%s', '%s' ),
-            array( '%d' )
+                $table = Support::table( 'datasets' );
+                $ok    = $wpdb->update(
+                    $table,
+                    array(
+                        'name'        => sanitize_text_field( (string) ( $data['name'] ?? $dataset['name'] ) ),
+                        'description' => sanitize_textarea_field( (string) ( $data['description'] ?? $dataset['description'] ) ),
+                        'schema_type' => $schema,
+                        'source_type' => sanitize_key( (string) ( $data['source_type'] ?? $dataset['source_type'] ) ),
+                        'settings'    => Support::json( Support::sanitize_meta( $data['settings'] ?? Support::json_decode_array( $dataset['settings'] ?? '' ) ) ),
+                        'updated_at'  => current_time( 'mysql' ),
+                    ),
+                    array( 'id' => $dataset_id ),
+                    array( '%s', '%s', '%s', '%s', '%s', '%s' ),
+                    array( '%d' )
+                );
+                if ( false === $ok ) {
+                    return new WP_Error( 'viswiz_dataset_update_failed', __( 'Could not update dataset.', 'viswiz' ), array( 'status' => 500 ) );
+                }
+                return true;
+            }
         );
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_dataset_update_failed', __( 'Could not update dataset.', 'viswiz' ), array( 'status' => 500 ) );
-        }
-
-        $wpdb->query( 'COMMIT' );
-        return $this->get( $dataset_id );
+        return is_wp_error( $result ) ? $result : $this->get( $dataset_id );
     }
 
     public function has_v2_data( int $dataset_id ): bool {
@@ -304,68 +302,63 @@ final class DatasetRepository {
         }
 
         global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( (string) $locked['schema_type'] !== (string) $dataset['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_schema_changed', __( 'The dataset schema changed while this payload was being prepared.', 'viswiz' ), array( 'status' => 409 ) );
-        }
+        $result = $this->transaction(
+            function () use ( $dataset_id, $payload, $expected_revision, $note, $dataset ) {
+                global $wpdb;
+                $locked = $this->lock_dataset( $dataset_id );
+                if ( is_wp_error( $locked ) ) {
+                    return $locked;
+                }
+                if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
+                    return $this->conflict_error( $locked );
+                }
+                if ( (string) $locked['schema_type'] !== (string) $dataset['schema_type'] ) {
+                    return new WP_Error( 'viswiz_schema_changed', __( 'The dataset schema changed while this payload was being prepared.', 'viswiz' ), array( 'status' => 409 ) );
+                }
 
-        $rows_table  = Support::table( 'rows' );
-        $nodes_table = Support::table( 'nodes' );
-        $edges_table = Support::table( 'edges' );
-        if ( false === $wpdb->delete( $rows_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) )
-            || false === $wpdb->delete( $edges_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) )
-            || false === $wpdb->delete( $nodes_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-
-        $now = current_time( 'mysql' );
-        if ( 'graph' === $locked['schema_type'] ) {
-            foreach ( $payload['nodes'] as $index => $node ) {
-                if ( ! $this->insert_node( $dataset_id, $node, $index, $now ) ) {
-                    $wpdb->query( 'ROLLBACK' );
+                $rows_table  = Support::table( 'rows' );
+                $nodes_table = Support::table( 'nodes' );
+                $edges_table = Support::table( 'edges' );
+                if ( false === $wpdb->delete( $rows_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) )
+                    || false === $wpdb->delete( $edges_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) )
+                    || false === $wpdb->delete( $nodes_table, array( 'dataset_id' => $dataset_id ), array( '%d' ) ) ) {
                     return $this->db_error();
                 }
-            }
-            foreach ( $payload['relations'] as $index => $edge ) {
-                if ( ! $this->insert_edge( $dataset_id, $edge, $index, $now ) ) {
-                    $wpdb->query( 'ROLLBACK' );
-                    return $this->db_error();
-                }
-            }
-        } else {
-            foreach ( $payload['rows'] as $index => $row ) {
-                if ( ! $this->insert_row( $dataset_id, $row, $index, $now ) ) {
-                    $wpdb->query( 'ROLLBACK' );
-                    return $this->db_error();
-                }
-            }
-        }
 
-        $new_revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        if ( ! $new_revision ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $snapshot = 'graph' === $locked['schema_type']
-            ? array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) )
-            : array( 'rows' => $this->get_rows( $dataset_id ) );
-        if ( ! $this->store_revision( $dataset_id, $new_revision, $snapshot, $note ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+                $now = current_time( 'mysql' );
+                if ( 'graph' === $locked['schema_type'] ) {
+                    foreach ( $payload['nodes'] as $index => $node ) {
+                        if ( ! $this->insert_node( $dataset_id, $node, $index, $now ) ) {
+                            return $this->db_error();
+                        }
+                    }
+                    foreach ( $payload['relations'] as $index => $edge ) {
+                        if ( ! $this->insert_edge( $dataset_id, $edge, $index, $now ) ) {
+                            return $this->db_error();
+                        }
+                    }
+                } else {
+                    foreach ( $payload['rows'] as $index => $row ) {
+                        if ( ! $this->insert_row( $dataset_id, $row, $index, $now ) ) {
+                            return $this->db_error();
+                        }
+                    }
+                }
+
+                $new_revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
+                if ( ! $new_revision ) {
+                    return $this->db_error();
+                }
+                $snapshot = 'graph' === $locked['schema_type']
+                    ? array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) )
+                    : array( 'rows' => $this->get_rows( $dataset_id ) );
+                if ( ! $this->store_revision( $dataset_id, $new_revision, $snapshot, $note ) ) {
+                    return $this->db_error();
+                }
+                return true;
+            }
+        );
+        return is_wp_error( $result ) ? $result : $this->response( $dataset_id );
     }
 
     public function save_node( int $dataset_id, array $node, ?int $expected_revision = null ) {
@@ -389,96 +382,54 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_unknown_node_subtype', __( 'The selected node subtype is not registered for this node type.', 'viswiz' ), array( 'status' => 422 ) );
         }
 
-        global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' !== (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $table = Support::table( 'nodes' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node['uuid'] ) );
-        $dupe  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND slug=%s AND uuid<>%s", $dataset_id, $node['slug'], $node['uuid'] ) );
-        if ( $dupe ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_duplicate_node_slug', __( 'Another node already uses this slug.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $now   = current_time( 'mysql' );
-        $data  = $this->node_db_data( $dataset_id, $node, $now );
-        if ( $id ) {
-            unset( $data['created_at'] );
-            $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
-        } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
-            $ok                 = $wpdb->insert( $table, $data );
-        }
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, $id ? 'Node updated' : 'Node created' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            true,
+            function () use ( $dataset_id, $node ) {
+                global $wpdb;
+                $table = Support::table( 'nodes' );
+                $dupe  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND slug=%s AND uuid<>%s", $dataset_id, $node['slug'], $node['uuid'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+                if ( $dupe ) {
+                    return new WP_Error( 'viswiz_duplicate_node_slug', __( 'Another node already uses this slug.', 'viswiz' ), array( 'status' => 409 ) );
+                }
+                $existed = $this->upsert( $table, $dataset_id, $node['uuid'], $this->node_db_data( $dataset_id, $node, current_time( 'mysql' ) ) );
+                if ( is_wp_error( $existed ) ) {
+                    return $existed;
+                }
+                return $existed ? 'Node updated' : 'Node created';
+            }
+        );
     }
 
     public function delete_node( int $dataset_id, string $uuid, ?int $expected_revision = null ) {
-        global $wpdb;
         $uuid = strtolower( trim( $uuid ) );
         if ( ! Support::is_uuid( $uuid ) ) {
             return new WP_Error( 'viswiz_invalid_uuid', __( 'Invalid node UUID.', 'viswiz' ), array( 'status' => 400 ) );
         }
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' !== (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $nodes = Support::table( 'nodes' );
-        $edges = Support::table( 'edges' );
-        $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $uuid ) );
-        if ( ! $exists ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_node_not_found', __( 'Node not found.', 'viswiz' ), array( 'status' => 404 ) );
-        }
-        if ( false === $wpdb->delete( $edges, array( 'dataset_id' => $dataset_id, 'from_node_uuid' => $uuid ) )
-            || false === $wpdb->delete( $edges, array( 'dataset_id' => $dataset_id, 'to_node_uuid' => $uuid ) ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $ok = $wpdb->delete( $nodes, array( 'dataset_id' => $dataset_id, 'uuid' => $uuid ) );
-        if ( 1 !== $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return false === $ok ? $this->db_error() : new WP_Error( 'viswiz_node_not_found', __( 'Node not found.', 'viswiz' ), array( 'status' => 404 ) );
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, 'Node deleted' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            true,
+            function () use ( $dataset_id, $uuid ) {
+                global $wpdb;
+                $nodes  = Support::table( 'nodes' );
+                $edges  = Support::table( 'edges' );
+                $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $uuid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+                if ( ! $exists ) {
+                    return new WP_Error( 'viswiz_node_not_found', __( 'Node not found.', 'viswiz' ), array( 'status' => 404 ) );
+                }
+                if ( false === $wpdb->delete( $edges, array( 'dataset_id' => $dataset_id, 'from_node_uuid' => $uuid ) )
+                    || false === $wpdb->delete( $edges, array( 'dataset_id' => $dataset_id, 'to_node_uuid' => $uuid ) ) ) {
+                    return $this->db_error();
+                }
+                $ok = $wpdb->delete( $nodes, array( 'dataset_id' => $dataset_id, 'uuid' => $uuid ) );
+                if ( 1 !== $ok ) {
+                    return false === $ok ? $this->db_error() : new WP_Error( 'viswiz_node_not_found', __( 'Node not found.', 'viswiz' ), array( 'status' => 404 ) );
+                }
+                return 'Node deleted';
+            }
+        );
     }
 
     public function save_edge( int $dataset_id, array $edge, ?int $expected_revision = null ) {
@@ -494,93 +445,39 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_unknown_relation_type', __( 'The selected relation type is not registered in the global schema.', 'viswiz' ), array( 'status' => 422 ) );
         }
 
-        global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' !== (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-
-        $nodes = Support::table( 'nodes' );
-        foreach ( array( $edge['from_node_uuid'], $edge['to_node_uuid'] ) as $node_uuid ) {
-            $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node_uuid ) );
-            if ( ! $exists ) {
-                $wpdb->query( 'ROLLBACK' );
-                return new WP_Error( 'viswiz_relation_endpoint_missing', __( 'A relation endpoint does not exist in this dataset.', 'viswiz' ), array( 'status' => 422 ) );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            true,
+            function () use ( $dataset_id, $edge ) {
+                global $wpdb;
+                $nodes = Support::table( 'nodes' );
+                foreach ( array( $edge['from_node_uuid'], $edge['to_node_uuid'] ) as $node_uuid ) {
+                    $exists = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$nodes} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $node_uuid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+                    if ( ! $exists ) {
+                        return new WP_Error( 'viswiz_relation_endpoint_missing', __( 'A relation endpoint does not exist in this dataset.', 'viswiz' ), array( 'status' => 422 ) );
+                    }
+                }
+                $existed = $this->upsert( Support::table( 'edges' ), $dataset_id, $edge['uuid'], $this->edge_db_data( $dataset_id, $edge, current_time( 'mysql' ) ) );
+                if ( is_wp_error( $existed ) ) {
+                    return $existed;
+                }
+                return $existed ? 'Relation updated' : 'Relation created';
             }
-        }
-
-        $table = Support::table( 'edges' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $edge['uuid'] ) );
-        $now   = current_time( 'mysql' );
-        $data  = $this->edge_db_data( $dataset_id, $edge, $now );
-        if ( $id ) {
-            unset( $data['created_at'] );
-            $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
-        } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
-            $ok                 = $wpdb->insert( $table, $data );
-        }
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, $id ? 'Relation updated' : 'Relation created' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        );
     }
 
     public function delete_edge( int $dataset_id, string $uuid, ?int $expected_revision = null ) {
-        global $wpdb;
         $uuid = strtolower( trim( $uuid ) );
         if ( ! Support::is_uuid( $uuid ) ) {
             return new WP_Error( 'viswiz_invalid_uuid', __( 'Invalid relation UUID.', 'viswiz' ), array( 'status' => 400 ) );
         }
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' !== (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $ok = $wpdb->delete( Support::table( 'edges' ), array( 'dataset_id' => $dataset_id, 'uuid' => $uuid ) );
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        if ( 0 === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_relation_not_found', __( 'Relation not found.', 'viswiz' ), array( 'status' => 404 ) );
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, 'Relation deleted' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            true,
+            fn () => $this->delete_item( 'edges', $dataset_id, $uuid, 'Relation deleted', new WP_Error( 'viswiz_relation_not_found', __( 'Relation not found.', 'viswiz' ), array( 'status' => 404 ) ) )
+        );
     }
 
     public function save_row( int $dataset_id, array $row, ?int $expected_revision = null ) {
@@ -593,83 +490,31 @@ final class DatasetRepository {
             return new WP_Error( 'viswiz_invalid_uuid', __( 'Invalid row UUID.', 'viswiz' ), array( 'status' => 400 ) );
         }
         $row = $this->sanitize_row( $row );
-        global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' === (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_row_dataset_required', __( 'A non-graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $table = Support::table( 'rows' );
-        $id    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $row['uuid'] ) );
-        $now   = current_time( 'mysql' );
-        $data  = $this->row_db_data( $dataset_id, $row, $now );
-        if ( $id ) {
-            unset( $data['created_at'] );
-            $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
-        } else {
-            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) );
-            $ok                 = $wpdb->insert( $table, $data );
-        }
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'rows' => $this->get_rows( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, $id ? 'Row updated' : 'Row created' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            false,
+            function () use ( $dataset_id, $row ) {
+                $existed = $this->upsert( Support::table( 'rows' ), $dataset_id, $row['uuid'], $this->row_db_data( $dataset_id, $row, current_time( 'mysql' ) ) );
+                if ( is_wp_error( $existed ) ) {
+                    return $existed;
+                }
+                return $existed ? 'Row updated' : 'Row created';
+            }
+        );
     }
 
     public function delete_row( int $dataset_id, string $uuid, ?int $expected_revision = null ) {
-        global $wpdb;
         $uuid = strtolower( trim( $uuid ) );
         if ( ! Support::is_uuid( $uuid ) ) {
             return new WP_Error( 'viswiz_invalid_uuid', __( 'Invalid row UUID.', 'viswiz' ), array( 'status' => 400 ) );
         }
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $locked;
-        }
-        if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->conflict_error( $locked );
-        }
-        if ( 'graph' === (string) $locked['schema_type'] ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_row_dataset_required', __( 'A non-graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
-        }
-        $ok = $wpdb->delete( Support::table( 'rows' ), array( 'dataset_id' => $dataset_id, 'uuid' => $uuid ) );
-        if ( false === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        if ( 0 === $ok ) {
-            $wpdb->query( 'ROLLBACK' );
-            return new WP_Error( 'viswiz_row_not_found', __( 'Row not found.', 'viswiz' ), array( 'status' => 404 ) );
-        }
-        $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
-        $snapshot = array( 'rows' => $this->get_rows( $dataset_id ) );
-        if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, 'Row deleted' ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return $this->db_error();
-        }
-        $wpdb->query( 'COMMIT' );
-        return $this->response( $dataset_id );
+        return $this->targeted_write(
+            $dataset_id,
+            $expected_revision,
+            false,
+            fn () => $this->delete_item( 'rows', $dataset_id, $uuid, 'Row deleted', new WP_Error( 'viswiz_row_not_found', __( 'Row not found.', 'viswiz' ), array( 'status' => 404 ) ) )
+        );
     }
 
     public function duplicate( int $dataset_id ) {
@@ -698,44 +543,46 @@ final class DatasetRepository {
     }
 
     public function delete_with_usage_cleanup( int $dataset_id ): bool {
-        global $wpdb;
-        $wpdb->query( 'START TRANSACTION' );
-        $locked = $this->lock_dataset( $dataset_id );
-        if ( is_wp_error( $locked ) ) {
-            $wpdb->query( 'ROLLBACK' );
-            return false;
-        }
-        $post_ids = array_map(
-            'absint',
-            $wpdb->get_col(
-                $wpdb->prepare(
-                    "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_viswiz_dataset_id' AND CAST(meta_value AS UNSIGNED)=%d",
-                    $dataset_id
-                )
-            ) ?: array()
-        );
-        $postmeta_deleted = $wpdb->query(
-            $wpdb->prepare(
-                "DELETE FROM {$wpdb->postmeta} WHERE meta_key='_viswiz_dataset_id' AND CAST(meta_value AS UNSIGNED)=%d",
-                $dataset_id
-            )
-        );
-        if ( false === $postmeta_deleted ) {
-            $wpdb->query( 'ROLLBACK' );
-            return false;
-        }
-        foreach ( array( 'rows', 'edges', 'nodes', 'dataset_revisions' ) as $suffix ) {
-            if ( false === $wpdb->delete( Support::table( $suffix ), array( 'dataset_id' => $dataset_id ), array( '%d' ) ) ) {
-                $wpdb->query( 'ROLLBACK' );
-                return false;
+        $post_ids = $this->transaction(
+            function () use ( $dataset_id ) {
+                global $wpdb;
+                $locked = $this->lock_dataset( $dataset_id );
+                if ( is_wp_error( $locked ) ) {
+                    return $locked;
+                }
+                $post_ids = array_map(
+                    'absint',
+                    $wpdb->get_col(
+                        $wpdb->prepare(
+                            "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_viswiz_dataset_id' AND CAST(meta_value AS UNSIGNED)=%d",
+                            $dataset_id
+                        )
+                    ) ?: array()
+                );
+                $postmeta_deleted = $wpdb->query(
+                    $wpdb->prepare(
+                        "DELETE FROM {$wpdb->postmeta} WHERE meta_key='_viswiz_dataset_id' AND CAST(meta_value AS UNSIGNED)=%d",
+                        $dataset_id
+                    )
+                );
+                if ( false === $postmeta_deleted ) {
+                    return $this->db_error();
+                }
+                foreach ( array( 'rows', 'edges', 'nodes', 'dataset_revisions' ) as $suffix ) {
+                    if ( false === $wpdb->delete( Support::table( $suffix ), array( 'dataset_id' => $dataset_id ), array( '%d' ) ) ) {
+                        return $this->db_error();
+                    }
+                }
+                $deleted = $wpdb->delete( Support::table( 'datasets' ), array( 'id' => $dataset_id ), array( '%d' ) );
+                if ( 1 !== $deleted ) {
+                    return $this->db_error();
+                }
+                return $post_ids;
             }
-        }
-        $deleted = $wpdb->delete( Support::table( 'datasets' ), array( 'id' => $dataset_id ), array( '%d' ) );
-        if ( 1 !== $deleted ) {
-            $wpdb->query( 'ROLLBACK' );
+        );
+        if ( is_wp_error( $post_ids ) ) {
             return false;
         }
-        $wpdb->query( 'COMMIT' );
         foreach ( $post_ids as $post_id ) {
             clean_post_cache( $post_id );
         }
@@ -777,6 +624,97 @@ final class DatasetRepository {
             'payload'    => $payload,
             'validation' => $dataset && 'graph' === $dataset['schema_type'] ? GraphValidator::validate( $payload, Registry::node_types(), Registry::relation_types() ) : array(),
         );
+    }
+
+    /**
+     * Run $work inside a database transaction: roll back when it returns a WP_Error or throws,
+     * commit otherwise.
+     *
+     * @param callable(): mixed $work
+     * @return mixed The result of $work.
+     */
+    private function transaction( callable $work ) {
+        global $wpdb;
+        $wpdb->query( 'START TRANSACTION' );
+        try {
+            $result = $work();
+        } catch ( \Throwable $error ) {
+            $wpdb->query( 'ROLLBACK' );
+            throw $error;
+        }
+        $wpdb->query( is_wp_error( $result ) ? 'ROLLBACK' : 'COMMIT' );
+        return $result;
+    }
+
+    /**
+     * A targeted (single row, node or relation) write: lock the dataset, check the expected
+     * revision and schema family, apply $change, then bump the revision and store a snapshot.
+     *
+     * @param callable(): (string|WP_Error) $change Applies the write and returns the revision note.
+     * @return array|WP_Error The dataset response, or the error that rolled the write back.
+     */
+    private function targeted_write( int $dataset_id, ?int $expected_revision, bool $graph, callable $change ) {
+        $result = $this->transaction(
+            function () use ( $dataset_id, $expected_revision, $graph, $change ) {
+                $locked = $this->lock_dataset( $dataset_id );
+                if ( is_wp_error( $locked ) ) {
+                    return $locked;
+                }
+                if ( null !== $expected_revision && $expected_revision !== (int) $locked['revision'] ) {
+                    return $this->conflict_error( $locked );
+                }
+                if ( $graph !== ( 'graph' === (string) $locked['schema_type'] ) ) {
+                    return $graph
+                        ? new WP_Error( 'viswiz_graph_dataset_required', __( 'A graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) )
+                        : new WP_Error( 'viswiz_row_dataset_required', __( 'A non-graph dataset is required.', 'viswiz' ), array( 'status' => 409 ) );
+                }
+                $note = $change();
+                if ( is_wp_error( $note ) ) {
+                    return $note;
+                }
+                $revision = $this->bump_revision( $dataset_id, (int) $locked['revision'] );
+                $snapshot = $graph
+                    ? array( 'nodes' => $this->get_nodes( $dataset_id ), 'relations' => $this->get_edges( $dataset_id ) )
+                    : array( 'rows' => $this->get_rows( $dataset_id ) );
+                if ( ! $revision || ! $this->store_revision( $dataset_id, $revision, $snapshot, (string) $note ) ) {
+                    return $this->db_error();
+                }
+                return true;
+            }
+        );
+        return is_wp_error( $result ) ? $result : $this->response( $dataset_id );
+    }
+
+    /**
+     * Update the item with this UUID, or insert it at the end of the dataset.
+     *
+     * @return bool|WP_Error Whether the item already existed.
+     */
+    private function upsert( string $table, int $dataset_id, string $uuid, array $data ) {
+        global $wpdb;
+        $id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE dataset_id=%d AND uuid=%s", $dataset_id, $uuid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+        if ( $id ) {
+            unset( $data['created_at'] );
+            $ok = $wpdb->update( $table, $data, array( 'id' => $id ) );
+        } else {
+            $data['sort_order'] = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(MAX(sort_order),-1)+1 FROM {$table} WHERE dataset_id=%d", $dataset_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
+            $ok                 = $wpdb->insert( $table, $data );
+        }
+        return false === $ok ? $this->db_error() : (bool) $id;
+    }
+
+    /**
+     * Delete one row or relation by UUID.
+     *
+     * @return string|WP_Error The revision note, or $not_found / a database error.
+     */
+    private function delete_item( string $suffix, int $dataset_id, string $uuid, string $note, WP_Error $not_found ) {
+        global $wpdb;
+        $ok = $wpdb->delete( Support::table( $suffix ), array( 'dataset_id' => $dataset_id, 'uuid' => $uuid ) );
+        if ( false === $ok ) {
+            return $this->db_error();
+        }
+        return 0 === $ok ? $not_found : $note;
     }
 
     private function lock_dataset( int $dataset_id ) {
