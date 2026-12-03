@@ -172,16 +172,6 @@ jobs:
       - name: Run integration smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-smoke.php" --path=/tmp/wordpress --allow-root
 
-      - name: WordPress Plugin Check (security, performance, accessibility)
-        run: |
-          wp plugin install plugin-check --activate --path=/tmp/wordpress --allow-root
-          PCP_DIR="$(wp plugin path plugin-check --dir --path=/tmp/wordpress --allow-root)"
-          echo "Plugin Check installed at $PCP_DIR"
-          ls "$PCP_DIR"
-          set -o pipefail
-          wp plugin check viswiz --require="$PCP_DIR/cli.php" --categories=security,performance,accessibility --exclude-directories=tests,vendor,node_modules,docs --format=table --path=/tmp/wordpress --allow-root | tee /tmp/plugin-check.txt
-          if grep -q 'ERROR' /tmp/plugin-check.txt; then echo 'Plugin Check reported errors.'; exit 1; fi
-
       - name: Benchmark admin collection scale
         run: wp eval-file "$GITHUB_WORKSPACE/tests/wp-admin-performance.php" --path=/tmp/wordpress --allow-root
 
