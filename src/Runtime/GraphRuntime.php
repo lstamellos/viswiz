@@ -328,8 +328,8 @@ JS;
     }
 
     public static function enqueue_admin(): void {
-        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-        if ( 'viswiz-datasets' !== $page || ! isset( $_GET['dataset_id'] ) ) {
+        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin page routing for asset loading.
+        if ( 'viswiz-datasets' !== $page || ! isset( $_GET['dataset_id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin page routing for asset loading.
             return;
         }
         if ( ! wp_script_is( 'viswiz-frontend', 'enqueued' ) ) {

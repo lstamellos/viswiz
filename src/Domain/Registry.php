@@ -283,15 +283,15 @@ final class Registry {
     private static function validate_node_schema_usage( array $schema ) {
         global $wpdb;
         $table = Support::table( 'nodes' );
-        $used  = $wpdb->get_results( "SELECT DISTINCT node_type,node_subtype FROM {$table} WHERE node_type<>''", ARRAY_A );
+        $used  = $wpdb->get_results( "SELECT DISTINCT node_type,node_subtype FROM {$table} WHERE node_type<>''", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         foreach ( $used ?: array() as $row ) {
             $type    = (string) $row['node_type'];
             $subtype = (string) $row['node_subtype'];
             if ( ! isset( $schema[ $type ] ) ) {
-                return new WP_Error( 'viswiz_schema_in_use', sprintf( __( 'Node type “%s” is in use and cannot be removed.', 'viswiz' ), $type ), array( 'status' => 409 ) );
+                return new WP_Error( 'viswiz_schema_in_use', sprintf( /* translators: %s: node type */ __( 'Node type “%s” is in use and cannot be removed.', 'viswiz' ), $type ), array( 'status' => 409 ) );
             }
             if ( '' !== $subtype && ! isset( $schema[ $type ]['subtypes'][ $subtype ] ) ) {
-                return new WP_Error( 'viswiz_schema_in_use', sprintf( __( 'Node subtype “%1$s / %2$s” is in use and cannot be removed.', 'viswiz' ), $type, $subtype ), array( 'status' => 409 ) );
+                return new WP_Error( 'viswiz_schema_in_use', sprintf( /* translators: %1$s: node type, %2$s: node subtype */ __( 'Node subtype “%1$s / %2$s” is in use and cannot be removed.', 'viswiz' ), $type, $subtype ), array( 'status' => 409 ) );
             }
         }
         return true;
@@ -300,11 +300,11 @@ final class Registry {
     private static function validate_relation_schema_usage( array $schema ) {
         global $wpdb;
         $table = Support::table( 'edges' );
-        $used  = $wpdb->get_col( "SELECT DISTINCT relation_type FROM {$table} WHERE relation_type<>''" );
+        $used  = $wpdb->get_col( "SELECT DISTINCT relation_type FROM {$table} WHERE relation_type<>''" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- interpolates only plugin table names from Support::table().
         foreach ( $used ?: array() as $type ) {
             $type = (string) $type;
             if ( ! isset( $schema[ $type ] ) ) {
-                return new WP_Error( 'viswiz_schema_in_use', sprintf( __( 'Relation type “%s” is in use and cannot be removed.', 'viswiz' ), $type ), array( 'status' => 409 ) );
+                return new WP_Error( 'viswiz_schema_in_use', sprintf( /* translators: %s: relation type */ __( 'Relation type “%s” is in use and cannot be removed.', 'viswiz' ), $type ), array( 'status' => 409 ) );
             }
         }
         return true;

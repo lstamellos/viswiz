@@ -358,10 +358,6 @@ final class Frontend {
         );
     }
 
-    private static function settings( int $post_id, string $renderer = '' ): array {
-        return self::sanitize_settings( get_post_meta( $post_id, '_viswiz_settings', true ), $renderer );
-    }
-
     private static function register_assets(): void {
         if ( self::$assets_registered ) {
             return;
