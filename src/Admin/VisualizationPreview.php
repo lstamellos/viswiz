@@ -10,6 +10,7 @@ final class VisualizationPreview {
         'full_screen',
         'show_legend',
         'show_data_table',
+        'show_download',
         'show_graph_toolbar',
         'show_graph_search',
         'show_graph_filters',

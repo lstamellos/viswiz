@@ -821,6 +821,121 @@
     container.appendChild(details);
   }
 
+  function fileBase(spec) {
+    const title = String(spec.settings?.title || spec.title || '');
+    const slug = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+    return slug || `viswiz-${spec.id || 'visualization'}`;
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = el('a', { href: url, download: name });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Spreadsheet apps execute cells that start with these characters; prefix them so data stays data.
+  function csvCell(value) {
+    if (value === null || value === undefined) return '';
+    // Real numbers (including 1e-7 style) are data, never formulas.
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+    let text = String(value);
+    if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  function buildCsv(spec, all) {
+    const columns = tableColumns(all, spec);
+    const lines = [columns.map((column) => csvCell(column.label)).join(',')];
+    all.forEach((row) => lines.push(columns.map((column) => csvCell(column.read(row))).join(',')));
+    return '\ufeff' + lines.join('\r\n') + '\r\n';
+  }
+
+  function serializeSvg(container, svg) {
+    const clone = svg.cloneNode(true);
+    // Shapes are styled partly by the page stylesheet (map grid, outlines, opacity), which a
+    // standalone file does not have: copy the computed presentation onto each cloned shape.
+    const sourceShapes = svg.querySelectorAll('*');
+    const cloneShapes = clone.querySelectorAll('*');
+    const properties = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'opacity'];
+    sourceShapes.forEach((shape, index) => {
+      const target = cloneShapes[index];
+      if (!target || ['title', 'desc', 'style'].includes(shape.tagName.toLowerCase())) return;
+      const computed = window.getComputedStyle(shape);
+      properties.forEach((property) => {
+        const value = computed.getPropertyValue(property);
+        if (value) target.style.setProperty(property, value);
+      });
+    });
+    const box = svg.viewBox?.baseVal;
+    const width = box?.width || svg.clientWidth || 800;
+    const height = box?.height || svg.clientHeight || 440;
+    clone.setAttribute('xmlns', svgNS);
+    clone.setAttribute('width', String(width));
+    clone.setAttribute('height', String(height));
+    clone.removeAttribute('aria-describedby');
+    // The standalone file has no page CSS: carry over the text styling and background.
+    const computed = window.getComputedStyle(container);
+    const style = svgEl('style', {}, `text{font-family:${computed.fontFamily};fill:${computed.color};font-size:14px}`);
+    const background = svgEl('rect', { x: 0, y: 0, width, height, fill: computed.getPropertyValue('--viswiz-bg').trim() || '#ffffff' });
+    clone.insertBefore(background, clone.firstChild);
+    clone.insertBefore(style, clone.firstChild);
+    return { markup: new XMLSerializer().serializeToString(clone), width, height };
+  }
+
+  function pngFrom(container, image) {
+    return new Promise((resolve, reject) => {
+      if (image.tagName.toLowerCase() === 'canvas') {
+        image.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty'))), 'image/png');
+        return;
+      }
+      const { markup, width, height } = serializeSvg(container, image);
+      const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+      const picture = new Image();
+      picture.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width * 2;
+        canvas.height = height * 2;
+        const context = canvas.getContext('2d');
+        context.scale(2, 2);
+        context.drawImage(picture, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty'))), 'image/png');
+      };
+      picture.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+      picture.src = url;
+    });
+  }
+
+  function addDownloads(container, spec) {
+    if (spec.settings?.show_download !== true || GRAPH_RENDERERS.includes(spec.renderer)) return;
+    const all = rows(spec);
+    if (!all.length) return;
+    const base = fileBase(spec);
+    // Look the image up at click time: paged charts replace it when the page changes.
+    const image = () => container.querySelector('svg.viswiz-svg, canvas.viswiz-svg');
+    const bar = el('div', { class: 'viswiz-downloads', role: 'group', 'aria-label': __('Download', 'viswiz') });
+    const button = (label, onClick) => {
+      const node = el('button', { type: 'button', class: 'viswiz-download' }, label);
+      node.addEventListener('click', onClick);
+      bar.appendChild(node);
+      return node;
+    };
+    button(__('CSV', 'viswiz'), () => saveBlob(new Blob([buildCsv(spec, all)], { type: 'text/csv;charset=utf-8' }), `${base}.csv`))
+      .setAttribute('aria-label', __('Download data as CSV', 'viswiz'));
+    if (image()) {
+      if (image().tagName.toLowerCase() === 'svg') {
+        button(__('SVG', 'viswiz'), () => saveBlob(new Blob([serializeSvg(container, image()).markup], { type: 'image/svg+xml' }), `${base}.svg`))
+          .setAttribute('aria-label', __('Download chart as SVG', 'viswiz'));
+      }
+      button(__('PNG', 'viswiz'), () => pngFrom(container, image()).then((blob) => saveBlob(blob, `${base}.png`)).catch(() => {}))
+        .setAttribute('aria-label', __('Download chart as PNG', 'viswiz'));
+    }
+    container.appendChild(bar);
+  }
+
   function render(container, spec) {
     container.replaceChildren();
     container.classList.add(`is-${spec.renderer || 'pie'}`);
@@ -833,6 +948,7 @@
     };
     (renderers[spec.renderer] || renderPie)(container, spec);
     addAccessibleData(container, spec);
+    addDownloads(container, spec);
     addFullscreen(container, spec);
     renderedSpecs.set(container, spec);
   }
