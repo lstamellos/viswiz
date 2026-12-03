@@ -22,7 +22,9 @@
         .then((spec) => {
           if (cancelled || !ref.current) return;
           if (!window.VisWiz?.render) throw new Error(__('The public visualization renderer is unavailable.', 'viswiz'));
-          window.VisWiz.render(ref.current, spec);
+          // No full-screen control in the editor: it is not usable here and would leave a
+          // document-level listener behind after the block is removed.
+          window.VisWiz.render(ref.current, { ...spec, settings: { ...(spec.settings || {}), full_screen: false } });
           try { window.VisWizGraphRuntime?.refresh?.(ref.current); } catch (_) { /* Optional graph enhancements. */ }
           setState({ loading: false, error: '' });
         })
