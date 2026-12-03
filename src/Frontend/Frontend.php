@@ -93,10 +93,11 @@ final class Frontend {
         self::enqueue_assets();
         $endpoint = rest_url( 'viswiz/v2/visualizations/' . $post_id );
         return sprintf(
-            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div></div>',
+            '<div class="viswiz-visualization" data-viswiz-visualization="%1$d" data-viswiz-endpoint="%2$s"><div class="viswiz-loading">%3$s</div>%4$s</div>',
             $post_id,
             esc_url( $endpoint ),
-            esc_html__( 'Loading visualization…', 'viswiz' )
+            esc_html__( 'Loading visualization…', 'viswiz' ),
+            StaticFallback::render( $post_id ) // Escaped while it is built.
         );
     }
 
