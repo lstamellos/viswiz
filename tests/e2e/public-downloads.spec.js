@@ -40,6 +40,7 @@ test('opt-in downloads export safe CSV and chart images', async ({ page }) => {
   const markup = fs.readFileSync(await svg.path(), 'utf8');
   expect(markup).toContain('xmlns="http://www.w3.org/2000/svg"');
   expect(markup).toContain('<rect');
+  expect(markup).toMatch(/<rect[^>]*style="[^"]*fill:/); // Page CSS is inlined into the standalone file.
 
   const [png] = await Promise.all([page.waitForEvent('download'), bar.getByRole('button', { name: 'Download chart as PNG' }).click()]);
   expect(png.suggestedFilename()).toBe('quarterly-sales.png');

@@ -839,6 +839,8 @@
   // Spreadsheet apps execute cells that start with these characters; prefix them so data stays data.
   function csvCell(value) {
     if (value === null || value === undefined) return '';
+    // Real numbers (including 1e-7 style) are data, never formulas.
+    if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
     let text = String(value);
     if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -853,6 +855,20 @@
 
   function serializeSvg(container, svg) {
     const clone = svg.cloneNode(true);
+    // Shapes are styled partly by the page stylesheet (map grid, outlines, opacity), which a
+    // standalone file does not have: copy the computed presentation onto each cloned shape.
+    const sourceShapes = svg.querySelectorAll('*');
+    const cloneShapes = clone.querySelectorAll('*');
+    const properties = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'opacity'];
+    sourceShapes.forEach((shape, index) => {
+      const target = cloneShapes[index];
+      if (!target || ['title', 'desc', 'style'].includes(shape.tagName.toLowerCase())) return;
+      const computed = window.getComputedStyle(shape);
+      properties.forEach((property) => {
+        const value = computed.getPropertyValue(property);
+        if (value) target.style.setProperty(property, value);
+      });
+    });
     const box = svg.viewBox?.baseVal;
     const width = box?.width || svg.clientWidth || 800;
     const height = box?.height || svg.clientHeight || 440;
