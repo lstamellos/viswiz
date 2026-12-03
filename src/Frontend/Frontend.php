@@ -249,8 +249,7 @@ final class Frontend {
          * @param array<string, mixed> $payload Public payload.
          * @param array<string, mixed> $config  Visualization configuration it was built from.
          */
-        $filtered = apply_filters( 'viswiz_public_payload', $payload, $config );
-        return is_array( $filtered ) ? $filtered : $payload;
+        return (array) apply_filters( 'viswiz_public_payload', $payload, $config );
     }
 
     private static function public_dataset_payload( string $schema, array $payload ): array {
@@ -395,9 +394,9 @@ final class Frontend {
          * @param array<string, mixed> $raw      Unsanitized input.
          * @param string               $renderer Renderer key.
          */
-        $filtered = apply_filters( 'viswiz_sanitize_settings', $clean, $raw, $renderer );
+        $filtered = (array) apply_filters( 'viswiz_sanitize_settings', $clean, $raw, $renderer );
         // Core keys always keep their sanitized values.
-        return is_array( $filtered ) ? array_merge( $filtered, $clean ) : $clean;
+        return array_merge( $filtered, $clean );
     }
 
     private static function register_assets(): void {
