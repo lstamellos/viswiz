@@ -31,7 +31,7 @@ final class DiagnosticsPage {
             <h1><?php esc_html_e( 'VisWiz diagnostics', 'viswiz' ); ?></h1>
             <p><?php esc_html_e( 'Recent error categories and database maintenance status. No dataset contents, identifiers, query values or import records are stored in this log.', 'viswiz' ); ?></p>
             <h2><?php esc_html_e( 'Database / legacy migration', 'viswiz' ); ?></h2>
-            <p><?php echo esc_html( sprintf( __( 'Installed schema: %d; expected: %d', 'viswiz' ), $installed, VISWIZ_DB_VERSION ) ); ?></p>
+            <p><?php echo esc_html( sprintf( /* translators: 1: installed database schema version, 2: expected schema version */ __( 'Installed schema: %1$d; expected: %2$d', 'viswiz' ), $installed, VISWIZ_DB_VERSION ) ); ?></p>
             <p><?php echo esc_html( $migrated ? __( 'Legacy migration completed.', 'viswiz' ) : __( 'Legacy migration has not been marked complete.', 'viswiz' ) ); ?></p>
             <h2><?php esc_html_e( 'Recent failures', 'viswiz' ); ?></h2>
             <?php if ( ! $events ) : ?>

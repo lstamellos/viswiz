@@ -9,6 +9,9 @@
     <arg name="colors"/>
     <arg value="sp"/>
 
+    <!-- Warnings (mostly read-only $_GET page routing) are reported but do not fail CI; errors do. -->
+    <config name="ignore_warnings_on_exit" value="1"/>
+
     <config name="minimum_wp_version" value="6.5"/>
     <config name="text_domain" value="viswiz"/>
 

@@ -80,7 +80,7 @@ final class WooSourceSelection {
         $labels = array();
         $config = self::selected_config( $is_visualization );
         foreach ( Support::int_list( $config['product_ids'] ?? array() ) as $id ) {
-            $label = sprintf( __( 'Product #%d', 'viswiz' ), $id );
+            $label = sprintf( /* translators: %d: product ID */ __( 'Product #%d', 'viswiz' ), $id );
             if ( function_exists( 'wc_get_product' ) ) {
                 $product = wc_get_product( $id );
                 if ( $product ) {
@@ -96,7 +96,7 @@ final class WooSourceSelection {
         $labels = array();
         $config = self::selected_config( $is_visualization );
         foreach ( Support::int_list( $config['category_ids'] ?? array() ) as $id ) {
-            $label = sprintf( __( 'Category #%d', 'viswiz' ), $id );
+            $label = sprintf( /* translators: %d: product category ID */ __( 'Category #%d', 'viswiz' ), $id );
             if ( taxonomy_exists( 'product_cat' ) ) {
                 $term = get_term( $id, 'product_cat' );
                 if ( $term && ! is_wp_error( $term ) ) {
