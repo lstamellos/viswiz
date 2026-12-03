@@ -10,3 +10,8 @@
 .viswiz-rows-pagination button{min-width:76px;padding:6px 12px;border:1px solid #94a3b8;border-radius:6px;background:var(--viswiz-bg,#fff);color:var(--viswiz-text,#111827);cursor:pointer}
 .viswiz-rows-pagination button:disabled{opacity:.45;cursor:default}
 .viswiz-rows-pagination span{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Server-rendered text alternative shown when JavaScript is unavailable. */
+.viswiz-fallback figcaption{font-weight:700;margin:0 0 .5em}
+.viswiz-fallback table{width:100%;border-collapse:collapse;font-size:.9em}
+.viswiz-fallback th,.viswiz-fallback td{padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:left}

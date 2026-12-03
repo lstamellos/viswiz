@@ -99,6 +99,22 @@ $after_media = (string) ( rest_do_request( new WP_REST_Request( 'GET', $public_p
 viswiz_smoke_assert( '' !== $after_media && $before_media !== $after_media, 'Attachment change did not invalidate the graph payload ETag.' );
 wp_delete_attachment( $attachment_id, true );
 
+// Without JavaScript the container still carries a cached, escaped text alternative.
+$markup = Frontend::render_visualization( $post_id );
+viswiz_smoke_assert( str_contains( $markup, '<noscript>' ) && str_contains( $markup, '<li>Person A</li>' ) && str_contains( $markup, 'Network of 2 nodes' ), 'Graph visualization has no server-rendered fallback.' );
+viswiz_smoke_assert( $markup === Frontend::render_visualization( $post_id ), 'Server-rendered fallback is not stable between page views.' );
+$rows_fallback = \VisWiz\Frontend\StaticFallback::body(
+    array(
+        'title'    => 'Rows',
+        'renderer' => 'progress',
+        'schema'   => 'categorical',
+        'settings' => array( 'target' => 200 ),
+        'data'     => array( 'rows' => array( array( 'label' => '<b>Sales</b>', 'value' => 62.0, 'meta' => array( 'target' => 100.0 ) ), array( 'label' => 'Costs', 'value' => 18.0, 'meta' => array() ) ) ),
+    )
+);
+viswiz_smoke_assert( str_contains( $rows_fallback, '<caption>Rows</caption>' ) && str_contains( $rows_fallback, '&lt;b&gt;Sales&lt;/b&gt;' ), 'Row fallback is missing its caption or does not escape labels.' );
+viswiz_smoke_assert( str_contains( $rows_fallback, '<td>100</td>' ) && str_contains( $rows_fallback, '<td>200</td>' ), 'Progress fallback does not show per-row and default targets.' );
+
 $duplicate = $repo->duplicate( $id );
 viswiz_smoke_assert( ! is_wp_error( $duplicate ) && 2 === count( $repo->get_nodes( (int) $duplicate ) ), 'Dataset duplication failed.' );
 
