@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { __, sprintf } = window.wp.i18n;
+  const { __, _n, sprintf } = window.wp.i18n;
 
   const inflight = new Map();
   // Retain only the last successfully rendered spec reference for a late runtime handoff.
@@ -93,6 +93,9 @@
       const slice = all.slice(start, start + pageSize);
       surface.replaceChildren();
       renderPage(surface, { ...spec, data: { ...spec.data, rows: slice } });
+      // Later pages replace the chart image, so label it again from the existing summary.
+      const summary = container.querySelector(':scope > .viswiz-summary');
+      if (summary) labelImages(surface, summary.dataset.viswizName || '', summary.id);
       range.textContent = String(start + 1) + '–' + String(start + slice.length) + ' / ' + String(all.length);
       previous.disabled = page === 0;
       next.disabled = start + slice.length >= all.length;
@@ -714,6 +717,110 @@
     container.prepend(button);
   }
 
+  // Accessible alternatives for non-graph charts (WCAG 1.1.1): a text summary linked to the
+  // chart image and an on-demand data table. Graph renderers have their own node list.
+  const GRAPH_RENDERERS = ['graph', 'flow_diagram', 'org_chart'];
+  const TABLE_ROW_LIMIT = 1000;
+  let accessibleIdSeq = 0;
+
+  function rendererName(renderer) {
+    const names = {
+      pie: __('Pie chart', 'viswiz'), bar: __('Bar chart', 'viswiz'), column: __('Column chart', 'viswiz'),
+      line: __('Line chart', 'viswiz'), area: __('Area chart', 'viswiz'), scatter: __('Scatter plot', 'viswiz'),
+      counter: __('Counters', 'viswiz'), timeline: __('Timeline', 'viswiz'), progress: __('Progress bars', 'viswiz'),
+      map: __('Map', 'viswiz'), diagram: __('Diagram', 'viswiz'),
+    };
+    return names[renderer] || __('Visualization', 'viswiz');
+  }
+
+  function tableColumns(all, spec) {
+    const labels = {
+      label: __('Label', 'viswiz'), x_value: __('Date', 'viswiz'), x_numeric: __('X', 'viswiz'), y_value: __('Y', 'viswiz'),
+      value: __('Value', 'viswiz'), latitude: __('Latitude', 'viswiz'), longitude: __('Longitude', 'viswiz'),
+    };
+    const present = (value) => value !== null && value !== undefined && value !== '';
+    const columns = Object.keys(labels)
+      .filter((key) => all.some((row) => present(row[key])))
+      .map((key) => ({ key, label: labels[key], read: (row) => row[key] }));
+    if (all.some((row) => present(row.meta?.text))) columns.push({ key: 'text', label: __('Text', 'viswiz'), read: (row) => row.meta?.text });
+    if (spec.renderer === 'progress') {
+      // Same fallback as renderProgress(), so 62/100 and 62/200 stay distinguishable.
+      const targetDefault = Number(spec.settings?.target || 0);
+      const readTarget = (row) => Number(row.meta?.target || targetDefault || 0) || '';
+      if (all.some((row) => present(readTarget(row)))) columns.push({ key: 'target', label: __('Target', 'viswiz'), read: readTarget });
+    }
+    return columns;
+  }
+
+  function cellText(column, value, spec) {
+    if (value === null || value === undefined || value === '') return '';
+    return ['value', 'y_value', 'x_numeric', 'target'].includes(column.key) ? formatNumber(value, spec) : String(value);
+  }
+
+  function chartSummary(spec, all) {
+    const name = rendererName(spec.renderer);
+    /* translators: 1: chart type such as "Bar chart", 2: number of data items */
+    let text = sprintf(_n('%1$s with %2$d item.', '%1$s with %2$d items.', all.length, 'viswiz'), name, all.length);
+    const valued = all.filter((row) => Number.isFinite(Number(row.value)) && row.value !== null && row.value !== '');
+    if (valued.length > 1) {
+      const sorted = [...valued].sort((a, b) => Number(b.value) - Number(a.value));
+      const labelOf = (row) => row.label || row.x_value || '';
+      const high = sorted[0];
+      const low = sorted[sorted.length - 1];
+      /* translators: 1: label of the highest item, 2: its value, 3: label of the lowest item, 4: its value */
+      text += ' ' + sprintf(__('Highest: %1$s (%2$s). Lowest: %3$s (%4$s).', 'viswiz'), labelOf(high), formatNumber(high.value, spec), labelOf(low), formatNumber(low.value, spec));
+    }
+    return text;
+  }
+
+  function buildDataTable(spec, all) {
+    const columns = tableColumns(all, spec);
+    const wrap = el('div', { class: 'viswiz-data-table-scroll' });
+    const table = el('table', { class: 'viswiz-data-table-grid' });
+    table.appendChild(el('caption', {}, spec.settings?.title || spec.title || rendererName(spec.renderer)));
+    const headRow = el('tr');
+    columns.forEach((column) => headRow.appendChild(el('th', { scope: 'col' }, column.label)));
+    table.appendChild(el('thead')).appendChild(headRow);
+    const body = el('tbody');
+    all.slice(0, TABLE_ROW_LIMIT).forEach((row) => {
+      const tr = el('tr');
+      columns.forEach((column, index) => tr.appendChild(el(index === 0 ? 'th' : 'td', index === 0 ? { scope: 'row' } : {}, cellText(column, column.read(row), spec))));
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    wrap.appendChild(table);
+    if (all.length > TABLE_ROW_LIMIT) {
+      /* translators: 1: number of rows shown, 2: total number of rows */
+      wrap.appendChild(el('p', { class: 'viswiz-data-table-note' }, sprintf(__('Showing the first %1$d of %2$d rows.', 'viswiz'), TABLE_ROW_LIMIT, all.length)));
+    }
+    return wrap;
+  }
+
+  function labelImages(root, name, id) {
+    root.querySelectorAll('[role="img"]').forEach((image) => {
+      image.setAttribute('aria-label', name);
+      image.setAttribute('aria-describedby', id);
+    });
+  }
+
+  function addAccessibleData(container, spec) {
+    if (GRAPH_RENDERERS.includes(spec.renderer)) return;
+    const all = rows(spec);
+    if (!all.length) return;
+    const id = `viswiz-summary-${++accessibleIdSeq}`;
+    const name = spec.settings?.title || spec.title || rendererName(spec.renderer);
+    container.appendChild(el('p', { class: 'viswiz-summary viswiz-sr-only', id, 'data-viswiz-name': name }, chartSummary(spec, all)));
+    labelImages(container, name, id);
+    if (spec.settings?.show_data_table === false) return;
+    const details = el('details', { class: 'viswiz-data-table' });
+    details.appendChild(el('summary', {}, __('Show data as table', 'viswiz')));
+    // Build the table on first open so large datasets cost nothing until a reader asks for it.
+    details.addEventListener('toggle', () => {
+      if (details.open && !details.querySelector('table')) details.appendChild(buildDataTable(spec, all));
+    });
+    container.appendChild(details);
+  }
+
   function render(container, spec) {
     container.replaceChildren();
     container.classList.add(`is-${spec.renderer || 'pie'}`);
@@ -725,6 +832,7 @@
       org_chart: renderGraph, diagram: renderDiagram,
     };
     (renderers[spec.renderer] || renderPie)(container, spec);
+    addAccessibleData(container, spec);
     addFullscreen(container, spec);
     renderedSpecs.set(container, spec);
   }
