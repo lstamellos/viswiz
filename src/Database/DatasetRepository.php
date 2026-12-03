@@ -642,7 +642,11 @@ final class DatasetRepository {
             $wpdb->query( 'ROLLBACK' );
             throw $error;
         }
-        $wpdb->query( is_wp_error( $result ) ? 'ROLLBACK' : 'COMMIT' );
+        if ( is_wp_error( $result ) ) {
+            $wpdb->query( 'ROLLBACK' );
+        } else {
+            $wpdb->query( 'COMMIT' );
+        }
         return $result;
     }
 

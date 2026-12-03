@@ -9,7 +9,7 @@ final class RepositoryTransactionTest extends TestCase {
     public function test_dataset_repository_uses_one_transaction_helper(): void {
         $source = $this->source( 'src/Database/DatasetRepository.php' );
         self::assertSame( 1, substr_count( $source, "'START TRANSACTION'" ), 'Transactions must go through DatasetRepository::transaction().' );
-        self::assertStringContainsString( "\$wpdb->query( is_wp_error( \$result ) ? 'ROLLBACK' : 'COMMIT' );", $source );
+        self::assertMatchesRegularExpression( "/if \\( is_wp_error\\( \\\$result \\) \\) \\{\\s+\\\$wpdb->query\\( 'ROLLBACK' \\);\\s+\\} else \\{\\s+\\\$wpdb->query\\( 'COMMIT' \\);/", $source );
         self::assertStringContainsString( 'catch ( \\Throwable $error )', $source );
         foreach ( array( 'save_row', 'delete_row', 'save_node', 'delete_node', 'save_edge', 'delete_edge' ) as $method ) {
             preg_match( '/public function ' . $method . '\(.*?\n    }\n/s', $source, $match );
