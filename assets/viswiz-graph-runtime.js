@@ -807,6 +807,8 @@
     overlay.appendChild(modal);
     const fullscreen = document.fullscreenElement;
     const target = fullscreen && (fullscreen === container || fullscreen.contains(container)) ? fullscreen : document.body;
+    overlay.__viswizOwner = container;
+    window.VisWiz?.themeOverlay?.(overlay, container);
     target.appendChild(overlay);
     const dismiss = () => {
       overlay.remove();
@@ -1055,6 +1057,7 @@
     const fullscreen = document.fullscreenElement;
     const target = fullscreen && (fullscreen === owner || fullscreen.contains(owner)) ? fullscreen : document.body;
     overlay.dataset.viswizPortaled = '1';
+    window.VisWiz?.themeOverlay?.(overlay, owner);
     if (overlay.parentNode !== target) target.appendChild(overlay);
     const close = $('.viswiz-modal-close', overlay);
     try { close?.focus({ preventScroll: true }); } catch (_) { close?.focus(); }
