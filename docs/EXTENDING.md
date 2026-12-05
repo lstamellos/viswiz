@@ -109,3 +109,18 @@ document.addEventListener('viswiz:rendered', (event) => {
   console.log('Rendered', event.detail.spec.id, 'in', event.target);
 });
 ```
+
+## Dark and light themes
+
+Visualizations follow the page theme automatically; nothing needs to be configured.
+
+The frontend script picks `light` or `dark` per visualization, in this order:
+
+1. `data-viswiz-color-scheme="light|dark"` on the visualization or any ancestor (manual override).
+2. Theme markers on `<html>` or `<body>`: `data-theme`, `data-bs-theme`, `data-color-scheme`, `data-color-mode`, `data-mode`, `data-theme-mode`, `data-scheme`, or classes such as `dark`, `dark-mode`, `is-dark-theme`, `theme-dark` (and their `light` counterparts).
+3. The luminance of the first opaque background above the visualization.
+4. The root `color-scheme`; when it is `light dark`, the OS `prefers-color-scheme` decides.
+
+The result is written to `data-viswiz-scheme` and styled through CSS variables (`--viswiz-bg`, `--viswiz-text`, `--viswiz-primary`, `--viswiz-secondary`, `--viswiz-surface`, `--viswiz-surface-alt`, `--viswiz-border`, `--viswiz-border-soft`, `--viswiz-muted`, `--viswiz-ink`). Only the stock colors are swapped for dark equivalents, together with the default series palette and canvas grid lines. Colors an author chose explicitly (settings or per-row colors) are never changed. Graph node fills keep the saturated palette because their labels are white.
+
+Switches (OS setting, dark-mode plugin, theme toggle) are detected live and the visualization is redrawn; transient UI state such as page or zoom is reset by the redraw. Node dialogs moved to `<body>` receive a copy of the theme through `window.VisWiz.themeOverlay(overlay, owner)`.

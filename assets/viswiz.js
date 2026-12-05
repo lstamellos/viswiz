@@ -39,17 +39,137 @@
     return node;
   }
 
-  function color(settings = {}, index = 0) {
-    if (index === 0 && settings.primary_color) return settings.primary_color;
-    if (index === 1 && settings.secondary_color) return settings.secondary_color;
-    return DEFAULT_COLORS[index % DEFAULT_COLORS.length];
+  // Stock colors adapt to the page theme; colors an author chose explicitly are never rewritten.
+  const THEME_KEYS = { primary: 'primary_color', secondary: 'secondary_color', text: 'text_color', bg: 'background_color' };
+  const LIGHT_THEME = { primary: '#2563eb', secondary: '#64748b', text: '#111827', bg: '#ffffff' };
+  const DARK_THEME = { primary: '#60a5fa', secondary: '#94a3b8', text: '#e5e7eb', bg: '#111827' };
+  const DARK_COLORS = ['#60a5fa', '#a78bfa', '#34d399', '#fb923c', '#22d3ee', '#fb7185', '#818cf8', '#facc15'];
+  const GRID_COLORS = { light: '#d1d5db', dark: '#475569' };
+  const SCHEME_ATTRIBUTES = ['data-theme', 'data-bs-theme', 'data-color-scheme', 'data-color-mode', 'data-mode', 'data-theme-mode', 'data-scheme'];
+  // Scheme of the visualization currently being drawn; renderers run synchronously.
+  let activeScheme = 'light';
+  const schemes = new WeakMap();
+  const watched = new Set();
+  let watching = false;
+  let scheduledCheck = 0;
+
+  function normalizeColor(value) {
+    const text = String(value || '').trim().toLowerCase();
+    return /^#[0-9a-f]{3}$/.test(text) ? `#${text[1]}${text[1]}${text[2]}${text[2]}${text[3]}${text[3]}` : text;
   }
 
-  function applyTheme(container, settings) {
-    container.style.setProperty('--viswiz-primary', settings.primary_color || '#2563eb');
-    container.style.setProperty('--viswiz-secondary', settings.secondary_color || '#64748b');
-    container.style.setProperty('--viswiz-text', settings.text_color || '#111827');
-    container.style.setProperty('--viswiz-bg', settings.background_color || '#ffffff');
+  function themeColor(settings = {}, key, scheme = activeScheme) {
+    const value = settings[THEME_KEYS[key]];
+    const dark = scheme === 'dark';
+    if (!value) return (dark ? DARK_THEME : LIGHT_THEME)[key];
+    return dark && normalizeColor(value) === LIGHT_THEME[key] ? DARK_THEME[key] : value;
+  }
+
+  // Graph node fills carry white labels, so they keep the saturated light-theme palette.
+  function color(settings = {}, index = 0, nodeFill = false) {
+    const scheme = nodeFill ? 'light' : activeScheme;
+    if (index === 0 && settings.primary_color) return themeColor(settings, 'primary', scheme);
+    if (index === 1 && settings.secondary_color) return themeColor(settings, 'secondary', scheme);
+    return (scheme === 'dark' ? DARK_COLORS : DEFAULT_COLORS)[index % DEFAULT_COLORS.length];
+  }
+
+  function luminanceOf(computed) {
+    const numbers = String(computed || '').match(/-?\d*\.?\d+/g);
+    if (!numbers || numbers.length < 3) return null;
+    const isColorFunction = /^color\(/.test(computed);
+    const alpha = numbers.length > 3 ? Number(numbers[numbers.length - 1]) : 1;
+    if (alpha < 0.5) return null;
+    const channels = numbers.slice(0, 3).map((n) => Math.min(1, Math.max(0, isColorFunction ? Number(n) : Number(n) / 255)));
+    const linear = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  }
+
+  function markerScheme() {
+    let dark = false;
+    let light = false;
+    [document.documentElement, document.body].forEach((node) => {
+      if (!node) return;
+      SCHEME_ATTRIBUTES.forEach((name) => {
+        const value = String(node.getAttribute(name) || '').toLowerCase();
+        if (/dark/.test(value)) dark = true;
+        else if (/light/.test(value)) light = true;
+      });
+      String(node.getAttribute('class') || '').split(/\s+/).forEach((name) => {
+        if (/(^|[-_])dark([-_]|$)|dark-?mode/i.test(name)) dark = true;
+        else if (/(^|[-_])light([-_]|$)|light-?mode/i.test(name)) light = true;
+      });
+    });
+    if (dark !== light) return dark ? 'dark' : 'light';
+    return '';
+  }
+
+  function resolveScheme(container) {
+    const forced = container.closest?.('[data-viswiz-color-scheme]')?.getAttribute('data-viswiz-color-scheme');
+    if (forced === 'dark' || forced === 'light') return forced;
+    const marker = markerScheme();
+    if (marker) return marker;
+    // The first opaque page background above the visualization tells what the visitor actually sees.
+    for (let node = container.parentElement; node; node = node.parentElement) {
+      const luminance = luminanceOf(window.getComputedStyle(node).backgroundColor);
+      if (luminance !== null) return luminance < 0.4 ? 'dark' : 'light';
+    }
+    const declared = String(window.getComputedStyle(document.documentElement).colorScheme || '').toLowerCase();
+    const wantsDark = /dark/.test(declared);
+    const wantsLight = /light/.test(declared) || !declared || declared === 'normal';
+    if (wantsDark && !wantsLight) return 'dark';
+    if (wantsDark && window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark';
+    return 'light';
+  }
+
+  function checkSchemes() {
+    scheduledCheck = 0;
+    watched.forEach((container) => {
+      if (!container.isConnected) { watched.delete(container); return; }
+      const next = resolveScheme(container);
+      if (next === schemes.get(container)) return;
+      const spec = renderedSpecs.get(container);
+      if (spec) render(container, spec);
+    });
+  }
+
+  function queueSchemeCheck() {
+    if (scheduledCheck) return;
+    scheduledCheck = window.requestAnimationFrame ? window.requestAnimationFrame(checkSchemes) : window.setTimeout(checkSchemes, 16);
+  }
+
+  // Follow live theme switches (OS preference, dark-mode plugins, theme toggles) without a reload.
+  function watchSchemes() {
+    if (watching) return;
+    watching = true;
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (media?.addEventListener) media.addEventListener('change', queueSchemeCheck);
+    else if (media?.addListener) media.addListener(queueSchemeCheck);
+    if (typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(queueSchemeCheck);
+    const options = { attributes: true, attributeFilter: ['class', 'style', ...SCHEME_ATTRIBUTES] };
+    observer.observe(document.documentElement, options);
+    if (document.body) observer.observe(document.body, options);
+    else document.addEventListener('DOMContentLoaded', () => observer.observe(document.body, options), { once: true });
+  }
+
+  // Dialogs are moved out of the visualization, so they carry their own copy of the theme.
+  function themeOverlay(overlay, owner) {
+    const source = owner || overlay.__viswizOwner || overlay.closest?.('.viswiz-visualization');
+    if (!source) return;
+    Object.keys(THEME_KEYS).forEach((key) => {
+      const value = source.style.getPropertyValue(`--viswiz-${key}`);
+      if (value) overlay.style.setProperty(`--viswiz-${key}`, value);
+    });
+    overlay.setAttribute('data-viswiz-scheme', source.getAttribute('data-viswiz-scheme') || 'light');
+  }
+
+  function applyTheme(container, settings, scheme = 'light') {
+    schemes.set(container, scheme);
+    container.setAttribute('data-viswiz-scheme', scheme);
+    Object.keys(THEME_KEYS).forEach((key) => container.style.setProperty(`--viswiz-${key}`, themeColor(settings, key, scheme)));
+    document.querySelectorAll('.viswiz-modal-overlay').forEach((overlay) => {
+      if ((overlay.__viswizOwner || overlay.closest('.viswiz-visualization')) === container) themeOverlay(overlay, container);
+    });
   }
 
   function formatNumber(value, spec) {
@@ -89,6 +209,7 @@
     const next = el('button', { type: 'button' }, __('Next', 'viswiz'));
     let page = 0;
     const display = () => {
+      activeScheme = schemes.get(container) || 'light';
       const start = page * pageSize;
       const slice = all.slice(start, start + pageSize);
       surface.replaceChildren();
@@ -317,12 +438,12 @@
     if (svg) svg.classList.add('viswiz-map-svg');
     for (let lon = -120; lon <= 120; lon += 60) {
       const x = (lon + 180) / 360 * width;
-      if (ctx) { ctx.strokeStyle = '#d1d5db'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+      if (ctx) { ctx.strokeStyle = GRID_COLORS[activeScheme]; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
       else svg.appendChild(svgEl('line', { x1: x, x2: x, y1: 0, y2: height, class: 'viswiz-map-grid' }));
     }
     for (let lat = -60; lat <= 60; lat += 30) {
       const y = (90 - lat) / 180 * height;
-      if (ctx) { ctx.strokeStyle = '#d1d5db'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+      if (ctx) { ctx.strokeStyle = GRID_COLORS[activeScheme]; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
       else svg.appendChild(svgEl('line', { x1: 0, x2: width, y1: y, y2: y, class: 'viswiz-map-grid' }));
     }
     data.forEach((row, i) => {
@@ -552,10 +673,10 @@
           'aria-label': `${__('View node', 'viswiz')}: ${node.title || node.label || __('Node', 'viswiz')}`,
         };
         const g = compact
-          ? svgEl('circle', { ...attrs, class: 'viswiz-graph-node is-compact', cx: pos.x, cy: pos.y, r: 10, fill: node.meta?.color || color(spec.settings, i) })
+          ? svgEl('circle', { ...attrs, class: 'viswiz-graph-node is-compact', cx: pos.x, cy: pos.y, r: 10, fill: node.meta?.color || color(spec.settings, i, true) })
           : svgEl('g', { ...attrs, transform: `translate(${pos.x},${pos.y})` });
         if (!compact) {
-          g.appendChild(svgEl('rect', { x: -76, y: -35, width: 152, height: 70, rx: 14, fill: node.meta?.color || color(spec.settings, i), opacity: 0.96 }));
+          g.appendChild(svgEl('rect', { x: -76, y: -35, width: 152, height: 70, rx: 14, fill: node.meta?.color || color(spec.settings, i, true), opacity: 0.96 }));
           g.appendChild(svgEl('text', { x: 0, y: -3, 'text-anchor': 'middle', class: 'viswiz-graph-node-title' }, truncate(node.title || node.label || node.slug || '', 24)));
           if (spec.settings?.show_type_badges !== false && node.node_type) g.appendChild(svgEl('text', { x: 0, y: 17, 'text-anchor': 'middle', class: 'viswiz-graph-node-type-label' }, truncate(`${node.node_type}${node.node_subtype ? ` / ${node.node_subtype}` : ''}`, 27)));
         }
@@ -949,7 +1070,11 @@
   function render(container, spec) {
     container.replaceChildren();
     container.classList.add(`is-${spec.renderer || 'pie'}`);
-    applyTheme(container, spec.settings || {});
+    const scheme = resolveScheme(container);
+    activeScheme = scheme;
+    applyTheme(container, spec.settings || {}, scheme);
+    watched.add(container);
+    watchSchemes();
     // Built-in keys come last so an extension cannot replace them.
     const renderers = { ...customRenderers,
       pie: renderPie, bar: (c, s) => renderBars(c, s, false), column: (c, s) => renderBars(c, s, true),
@@ -983,6 +1108,6 @@
   }
 
   function init() { document.querySelectorAll('[data-viswiz-visualization]').forEach(load); }
-  window.VisWiz = { render, load, init, registerRenderer, getRenderedSpec: (container) => renderedSpecs.get(container) || null };
+  window.VisWiz = { render, load, init, registerRenderer, themeOverlay, getRenderedSpec: (container) => renderedSpecs.get(container) || null };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

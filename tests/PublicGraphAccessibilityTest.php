@@ -51,9 +51,9 @@ final class PublicGraphAccessibilityTest extends TestCase {
         $runtime = file_get_contents( $this->root . '/src/Runtime/GraphRuntime.php' );
 
         self::assertStringContainsString( ':focus-visible', $runtime );
-        self::assertStringContainsString( 'outline:3px solid #fff!important', $runtime );
-        self::assertStringContainsString( 'box-shadow:0 0 0 5px #111827!important', $runtime );
-        self::assertStringContainsString( 'background:#fff!important;color:#111827!important', $runtime );
+        self::assertStringContainsString( 'outline:3px solid var(--viswiz-surface,#fff)!important', $runtime );
+        self::assertStringContainsString( 'box-shadow:0 0 0 5px var(--viswiz-ink,#111827)!important', $runtime );
+        self::assertStringContainsString( 'background:var(--viswiz-surface,#fff)!important;color:var(--viswiz-ink,#111827)!important', $runtime );
         self::assertStringContainsString( '@media(prefers-reduced-motion:reduce)', $runtime );
         self::assertStringContainsString( 'transition:none!important', $runtime );
     }
